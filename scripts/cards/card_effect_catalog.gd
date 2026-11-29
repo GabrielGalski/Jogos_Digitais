@@ -1,11 +1,16 @@
 extends RefCounted
 
+const STARTER_PACK_COUNT: int = 3
 const DRAGON_PACK: int = 4
+const ELEMENTAL_PACK: int = 5
+const VAMPIRE_PACK: int = 6
 const PACK_CODES: Array = [
 	[&"M01", &"I01", &"U01", &"M02", &"I03", &"U06"],
 	[&"M05", &"I02", &"U02", &"M06", &"I04", &"U05"],
 	[&"M07", &"U03", &"U04", &"M04", &"I05", &"I11"],
 	[&"M11", &"U12", &"I12", &"I13", &"U13", &"M08"],
+	[&"M09", &"U07", &"I06", &"I07", &"I08", &"U08"],
+	[&"M10", &"U09", &"I09", &"I10", &"U10", &"U11"],
 ]
 
 const MANIFESTATIONS: Array[ProceduralManifestationModel] = [
@@ -53,22 +58,50 @@ const MUTATIONS: Array[MutationCard] = [
 
 
 static func draw_pack(volume: int) -> Array[CardDefinition]:
-	var cards: Array[CardDefinition] = []
+	if volume < 1 or volume > PACK_CODES.size():
+		return []
+	var common: Array[CardDefinition] = []
+	var rare: Array[CardDefinition] = []
+	var legendary: Array[CardDefinition] = []
 	for card: CardDefinition in implemented_cards():
-		if alias(card) in PACK_CODES[volume - 1]:
-			cards.append(card)
-	cards.shuffle()
-	return cards.slice(0, 3)
+		if alias(card) not in PACK_CODES[volume - 1]:
+			continue
+		match card.rarity:
+			CardDefinition.Rarity.COMMON:
+				common.append(card)
+			CardDefinition.Rarity.RARE:
+				rare.append(card)
+			CardDefinition.Rarity.LEGENDARY:
+				legendary.append(card)
+	common.shuffle()
+	rare.shuffle()
+	var cards: Array[CardDefinition] = []
+	var roll: int = randi_range(1, 100)
+	cards.append(common[0])
+	if roll <= 70:
+		cards.append(common[1])
+		cards.append(rare[0])
+	elif roll <= 80:
+		cards.append(rare[0])
+		cards.append(rare[1])
+	else:
+		cards.append(rare[0])
+		cards.append(legendary.pick_random())
+	return cards
 
 
-static func draw_horde_pack(volume: int) -> Array[CardDefinition]:
+static func restore_pack(volume: int, codes: Array) -> Array[CardDefinition]:
 	var cards: Array[CardDefinition] = []
+	if volume < 1 or volume > PACK_CODES.size():
+		return cards
+	var by_code: Dictionary[StringName, CardDefinition] = {}
 	for card: CardDefinition in implemented_cards():
-		var code: StringName = alias(card)
-		if code not in PACK_CODES[DRAGON_PACK - 1] and (code != &"I11" or volume == 3):
-			cards.append(card)
-	cards.shuffle()
-	return cards.slice(0, 3)
+		by_code[alias(card)] = card
+	for code: StringName in codes:
+		if code not in PACK_CODES[volume - 1] or not by_code.has(code):
+			return []
+		cards.append(by_code[code])
+	return cards
 
 
 static func implemented_cards() -> Array[CardDefinition]:

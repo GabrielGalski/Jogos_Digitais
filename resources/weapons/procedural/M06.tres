@@ -15,4 +15,4 @@ hit_radius = 2.3
 trail_length = 11.0
 halo_size = 19.0
 halo_opacity = 0.21
-homing_range = 125.0
+homing_range = 250.0

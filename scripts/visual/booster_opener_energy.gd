@@ -53,17 +53,6 @@ func _build_ground_texture() -> void:
 func _draw_ground() -> void:
 	var breathe: float = 0.9 + 0.1 * sin(_time * 2.3)
 	draw_texture(_ground_texture, Vector2(-80, -18), Color(1, 1, 1, _energy * (0.65 + _pulse * 0.4) * breathe))
-	var radii: Vector2 = Vector2(61, 20) + Vector2(9, 4) * _pulse
-	var seen: Dictionary[Vector2i, bool] = {}
-	for index: int in range(220):
-		var angle: float = TAU * float(index) / 220.0
-		var point: Vector2i = Vector2i((Vector2(cos(angle), sin(angle)) * radii + Vector2(0, 12)).round())
-		if seen.has(point):
-			continue
-		seen[point] = true
-		var phase: float = fposmod(angle - _time * 0.7, PI * 0.5)
-		if phase < 0.9:
-			draw_rect(Rect2(Vector2(point), Vector2.ONE), Color(1.0, 0.0, 0.58, _energy * (0.35 + _pulse * 0.4)))
 
 
 func _draw_beam() -> void:

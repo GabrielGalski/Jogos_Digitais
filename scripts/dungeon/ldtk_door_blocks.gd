@@ -4,9 +4,10 @@ extends StaticBody2D
 signal condition_changed(condition_id: String, satisfied: bool)
 signal doors_changed
 const TILE_SIZE: int = 16
+const BLOCK_VISUAL: Script = preload("res://scripts/visual/chamber_block_visual.gd")
 var doors_locked: bool = true
 var _shapes: Dictionary[Vector2i, CollisionShape2D] = {}
-var _visuals: Dictionary[Vector2i, Polygon2D] = {}
+var _visuals: Dictionary[Vector2i, Node2D] = {}
 var _rects: Dictionary[Vector2i, Rect2] = {}
 var _locked: Dictionary[Vector2i, bool] = {}
 var _conditions: Dictionary[String, bool] = {}
@@ -41,18 +42,44 @@ func add_cell(rect: Rect2) -> void:
 	collision.position = rect.get_center()
 	collision.disabled = not doors_locked
 	add_child(collision)
-	var visual: Polygon2D = Polygon2D.new()
+	var visual: Node2D = BLOCK_VISUAL.new() as Node2D
 	visual.name = "Door_%d_%d" % [cell.x,cell.y]
-	visual.position = rect.position
-	visual.polygon = PackedVector2Array([Vector2.ZERO,Vector2(rect.size.x,0),rect.size,Vector2(0,rect.size.y)])
-	visual.color = Color(0.96,0.57,0.18,0.72)
 	visual.z_index = 1
-	visual.visible = doors_locked
 	add_child(visual)
+	visual.call("set_blocked", doors_locked, false)
 	_shapes[cell] = collision
 	_visuals[cell] = visual
 	_rects[cell] = rect
 	_locked[cell] = doors_locked
+
+
+func fit_art(clear_point: Callable = Callable()) -> void:
+	for cell: Vector2i in _rects:
+		var rect: Rect2 = _rects[cell]
+		var visual: Node2D = _visuals[cell]
+		visual.get("strips").clear()
+		var horizontal: bool = (_rects.has(cell + Vector2i.LEFT) or _rects.has(cell + Vector2i.RIGHT)) \
+			and not (_rects.has(cell + Vector2i.UP) or _rects.has(cell + Vector2i.DOWN))
+		var along: Vector2 = Vector2.RIGHT if horizontal else Vector2.DOWN
+		var across: Vector2 = Vector2.DOWN if horizontal else Vector2.RIGHT
+		var length: int = roundi(rect.size.dot(along))
+		var width: int = mini(roundi(rect.size.dot(across)), 10)
+		var start: Vector2 = rect.get_center() - (along * length + across * width) * 0.5
+		var run: int = -1
+		for step: int in range(length + 1):
+			var clear: bool = step < length
+			if clear and clear_point.is_valid():
+				for offset: int in range(width):
+					var pixel: Vector2 = start + along * (step + 0.5) + across * (offset + 0.5)
+					if not bool(clear_point.call(to_global(pixel))):
+						clear = false
+						break
+			if clear and run < 0:
+				run = step
+			elif not clear and run >= 0:
+				visual.call("add_strip", start + along * run, start + along * step, across * width)
+				run = -1
+		visual.queue_redraw()
 
 
 func configure_controls(layers: Array) -> void:
@@ -134,6 +161,6 @@ func _set_cell_locked(cell: Vector2i, locked: bool) -> void:
 	var changed: bool = _locked[cell] != locked
 	_locked[cell] = locked
 	_shapes[cell].set_deferred("disabled",not locked)
-	_visuals[cell].visible = locked
+	_visuals[cell].call("set_blocked", locked)
 	if changed:
 		doors_changed.emit()

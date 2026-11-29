@@ -13,11 +13,10 @@ void fragment() {
 	float frame = floor(elapsed * frames_per_second);
 	float opening = step(0.5, texture(TEXTURE, UV).g);
 	vec2 local = (pixel - vec2(95.5,46.0)) / vec2(25.5,25.0);
-	float angle = atan(local.y,local.x);
-	float radius = 0.69 + 0.18 * sin(angle * 3.0 + frame * 0.32) + 0.045 * sin(angle * 7.0 - frame * 0.21);
-	float ring = 1.0 - step(0.037, abs(length(local) - radius));
 	float noise = hash(pixel + vec2(frame * 17.0,frame * -9.0));
-	float white = max(ring * step(0.23, noise), step(0.972, noise));
+	float drift = sin(local.x * 5.0 - frame * 0.24) * 0.16;
+	float band = fract((local.y + local.x * 0.46 + drift) * 2.7 - frame * 0.075);
+	float white = (1.0 - step(0.12, band)) * step(0.46, noise);
 	// Strict white pixels or alpha zero: never a dark/opaque portal background.
 	COLOR = vec4(1.0,1.0,1.0,opening * white) * vertex_tint;
 }

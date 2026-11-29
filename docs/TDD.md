@@ -220,7 +220,7 @@ Fundo e sombras usam vinho/roxo, com creme, dourado e lilás nos detalhes. O poi
 
 Não há sons nem AudioStreamPlayers. `audio_cue_requested(cue)` mapeia pontos futuros: `pack_presented` (entrada), `cut_started`/`cut_cancelled` (gesto), `cut_confirmed` (confirmação e início do shake), `seal_ripped` (separação do lacre), `tear_flick` (lacre lançado), `reveal_burst` (cartas e partículas), `cards_settled` (assentamento), `card_reveal` (avançar carta) e `card_drop` (soltar carta). Conectar futuramente a um adaptador de áudio local, sem colocar regras de inventário nos efeitos.
 
-Após uma horda, o altar sorteia um volume visual e três cartas distintas do catálogo jogável compartilhado. Abrir o pacote registra as cartas em `BoosterRewards` durante a sessão. A divisão por coleção e raridade está no catálogo inicial. [Catálogo inicial](CARTAS.md)
+Após uma horda do mundo aberto, o altar sorteia um volume inicial com redução exponencial de peso para repetições consecutivas. O catálogo resolve as três cartas do set e guarda seus códigos na fila do pedestal. A fila e o prazo de retorno dos encontros ficam em memória durante a execução do jogo. O prazo usa o relógio monotônico e começa na vitória. Confirmar o corte transfere as cartas à coleção e remove apenas o primeiro pack da fila. [Catálogo de cartas](CARTAS.md)
 
 ## Verificação
 

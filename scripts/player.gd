@@ -6,6 +6,8 @@ signal health_changed(current: float, maximum: float)
 signal defeated
 signal dash_started
 signal dash_moved(from: Vector2, to: Vector2)
+signal walked(distance: float)
+signal elite_audio_featured(duration: float)
 signal parry_succeeded(source: Node2D)
 var parry: Node2D = null
 
@@ -50,10 +52,10 @@ var mutation_invisible: bool = false
 var last_damage_source: Node2D
 var last_damage_enemy: bool = false
 
-func receive_skybreaker_hit(amount: float, source: Node2D = null) -> void:
+func receive_skybreaker_hit(amount: float, source: Node2D = null) -> bool:
 	if is_fall_recovery_invulnerable():
-		return
-	_apply_health_damage(ceilf(amount / 3.0) * 3.0, source, true)
+		return false
+	return _apply_health_damage(ceilf(amount / 3.0) * 3.0, source, true)
 
 
 func receive_fall_damage() -> void:
@@ -70,19 +72,21 @@ func grant_fall_recovery(duration: float) -> void:
 	contact_invulnerability = maxf(contact_invulnerability,duration)
 
 
-func _apply_health_damage(amount: float, source: Node2D = null, enemy_attack: bool = false) -> void:
+func _apply_health_damage(amount: float, source: Node2D = null, enemy_attack: bool = false) -> bool:
 	if dead or intro_locked or mutation_invisible or amount <= 0.0:
-		return
-	last_damage_source = source
-	last_damage_enemy = enemy_attack
+		return false
 	if is_instance_valid(card_effects):
 		amount = float(card_effects.call("adjust_incoming_damage", amount, source, enemy_attack))
+	if amount <= 0.0:
+		return false
+	last_damage_source = source
+	last_damage_enemy = enemy_attack
 	var before: float = health
 	if health - amount <= 0.0 and is_instance_valid(card_effects) and bool(card_effects.call("prevent_death")):
 		health = max_health * 0.1
 		health_changed.emit(health, max_health)
 		damage_received.emit(maxf(0.0, before - health))
-		return
+		return true
 	health = maxf(0.0, health - amount)
 	health_changed.emit(health, max_health)
 	damage_received.emit(before - health)
@@ -92,12 +96,13 @@ func _apply_health_damage(amount: float, source: Node2D = null, enemy_attack: bo
 		intro_locked = true
 		velocity = Vector2.ZERO
 		defeated.emit()
-		return
+		return true
 	if hit_flash and hit_flash.is_valid():
 		hit_flash.kill()
 	body.modulate = Color(2.8, 1.2, 1.2)
 	hit_flash = create_tween()
 	hit_flash.tween_property(body, "modulate", Color.WHITE, 0.25)
+	return true
 
 
 func heal_fraction(fraction: float) -> void:
@@ -117,6 +122,7 @@ var intro_locked: bool = false:
 		intro_locked = value
 		if value and is_node_ready():
 			body.set_motion(Vector2.ZERO)
+var audio_horde: Node
 
 @export_category("Floor elevation")
 @export var height_change_speed: float = 120.0
@@ -182,8 +188,13 @@ func _physics_process(_delta: float) -> void:
 		return
 	knockback_velocity = knockback_velocity.move_toward(Vector2.ZERO, 480.0 * _delta)
 	velocity = input_direction * movement_speed * card_movement_multiplier * contact_slow_factor + knockback_velocity
+	var walk_origin: Vector2 = global_position
 	move_and_slide()
 	position = position.clamp(movement_bounds.position, movement_bounds.end)
+	if not input_direction.is_zero_approx() and knockback_velocity.is_zero_approx():
+		var distance: float = (global_position - walk_origin).dot(input_direction.normalized())
+		if distance > 0.01:
+			walked.emit(distance)
 	_update_floor_height(_delta)
 	_update_animation(input_direction)
 
@@ -398,10 +409,10 @@ func receive_contact_damage(amount: int, direction: Vector2 = Vector2.ZERO, knoc
 	if intro_locked or mutation_invisible or contact_invulnerability > 0.0 or is_fall_recovery_invulnerable():
 		return
 	contact_invulnerability = 0.65
-	if knockback > 0.0 and not direction.is_zero_approx():
+	if receive_skybreaker_hit(float(amount), source) and not dead and not mutation_invisible \
+			and knockback > 0.0 and not direction.is_zero_approx():
 		knockback_velocity = direction.normalized() * knockback
 		impact_control_lock = 0.20
-	receive_skybreaker_hit(float(amount), source)
 
 
 func receive_projectile_damage(amount: int, source: Node2D = null) -> bool:

@@ -2,4 +2,4 @@
 
 **Set do Dragão** · Mutação · Normal
 
-O dash lança uma rajada de vento que fere e afasta inimigos menores.
+O dash causa uma explosão de vento à frente de Nox. Ela fere todos os inimigos ao alcance e afasta os menores.

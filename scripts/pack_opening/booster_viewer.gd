@@ -20,6 +20,8 @@ const PACKS: Array[Texture2D] = [
 	preload("res://assets/boosters/base/booster_base_vol3.png"),
 	preload("res://assets/boosters/base/booster_base_vol2.png"),
 	preload("res://assets/boosters/sets/dragon/base.png"),
+	preload("res://assets/boosters/sets/elemental/base.png"),
+	preload("res://assets/boosters/sets/dracula/base.png"),
 ]
 
 enum BoosterState {
@@ -82,7 +84,7 @@ func open_pack(volume: int, reward: Array[CardDefinition]) -> void:
 	_consumed = false
 	_pack = PACKS[volume - 1]
 	_prepare_pack_art()
-	card_stack.set_reward(_reward)
+	card_stack.set_reward(_reward, _pack_bounds.size * opening_profile.pack_scale)
 	_capture_cursor()
 	show()
 	set_process(true)

@@ -59,7 +59,7 @@ O [catálogo jogável](../scripts/cards/card_effect_catalog.gd) tem **36 cartas*
 | **U03 · Chão Carnívoro** | A entra no alcance com a passiva pronta. Nox fica parado; B pode cruzar a borda da área quando a mordida abre. | Mordida brota do chão e atinge o Minotauro. O intervalo até o impacto vem da mecânica e a tomada usa o visual atual, sem recolocar o círculo antigo. |
 | **U04 · Mandrágora de Bolso** | A e B se aproximam por lados diferentes. Pressionar **F** com espaço atrás de ambos. | Mandrágora sobre a cabeça, feedback branco translúcido e os dois minotauros repelidos. |
 | **M04 · Olho de Beholder** | Linha. Sustentar a mira em A com B atrás e depois desviar a mira ou soltar. | Feixe contínuo termina no primeiro alvo e cessa ou muda de direção com Nox. |
-| **I05 · Essência de Quimera** | A resistente, espaço para empurrão. Disparar três tiros de M01 conforme a sequência real da carta, preparando a rotação antes de gravar. | Distinguir o tiro de fogo pelo contorno, o de veneno pelo efeito no alvo e o de empurrão pelo deslocamento. Reservar variante com ataque contínuo para conferência. |
+| **I05 · Essência de Quimera** | Nox ferido e A resistente. Disparar três tiros de M01, com a sequência começando no fogo. | Mostrar fogo, veneno e clarão restaurador. Enquadrar o sinal de cura em Nox após o terceiro acerto. Conferir a sequência também em arma contínua. |
 | **I11 · Carapaça de Gárgula** | Parede. M01 mira obliquamente na parede; A só pode ser atingido pelo retorno. Gravar também M04 e M08 neste preset. | Clipe principal: um ricochete e impacto fora da linha reta de Nox. Variantes: feixe e sopro refletem pelo alcance restante; mostrar interseção com a parede e alvo depois da quina. Se as três tomadas ficarem apertadas no pop-up, manter apenas a principal e uma contínua. |
 
 ### Elementais de Calimshan
@@ -78,7 +78,7 @@ O [catálogo jogável](../scripts/cards/card_effect_catalog.gd) tem **36 cartas*
 | Carta | Preparação e ação | O que precisa aparecer |
 | --- | --- | --- |
 | **M10 · Presas Rubras** | A posicionado na interseção. Um único disparo, câmera fixa. | Duas lâminas se cruzam e ambas atingem A. Afastar levemente a câmera se o cruzamento sumir no tamanho do painel. |
-| **U09 · Manto do Crepúsculo** | Vida baixa, A agressor. Receber um golpe com proteção pronta e outro depois dos quadros de invulnerabilidade, antes da recuperação do manto. | Pulso do manto e perda menor no primeiro golpe. Capturar a proteção restaurada em variante após a janela sem dano. |
+| **U09 · Manto do Crepúsculo** | A agressor. Pressionar F e receber um golpe com a proteção armada. Receber outro após a invulnerabilidade, durante a recarga. | Sinal de proteção, primeiro golpe absorvido por completo e segundo golpe com perda de vida. |
 | **I09 · Sede da Cripta** | Nox abaixo de metade da vida e recarga pronta. Atirar uma vez em A com vida suficiente para sobreviver. | Nox recupera vida por acerto; A continua de pé, deixando a diferença para I03 evidente. |
 | **I10 · Marca do Algoz** | Capturar o golpe de A sem marca e repetir em condições iguais após marcar A com M01. Alternativa com A e B atacando de forma alternada, fora da invulnerabilidade. | Marca visível em A e perda menor de vida quando A ataca. Comparar ataques iguais sem depender de uma diferença de cor no inimigo. |
 | **U10 · Pulso Carmesim** | Começar com vida faltando e a reserva quase completa, preparada com acertos anteriores. Completar com o último acerto real, pressionar **F**, esperar os pulsos. | Carga fica pronta e Nox recupera vida em etapas. Mostrar pelo menos dois pulsos; manter o ciclo completo no mestre. |
@@ -90,7 +90,7 @@ O [catálogo jogável](../scripts/cards/card_effect_catalog.gd) tem **36 cartas*
 | --- | --- | --- |
 | **M11 · Brasa em Espiral** | Quadro largo. A e B separados em profundidade. Manter o disparo por uma sequência completa, com mira fixa. | Brasas saem em sequência e a rajada abre suas curvas ao avançar. |
 | **U12 · Bater de Asas Carmesim** | A no caminho da rajada e com espaço atrás; executar um dash com a direção travada para a tomada. | Rajada nasce no dash, alcança A e o empurra; Nox não precisa atirar. |
-| **I12 · Meteoro de Dragão** | A prestes a morrer e B como único sobrevivente elegível próximo. Finalizar A com M01. | Abate em A, triângulo de aviso e meteoro caindo em B. |
+| **I12 · Meteoro de Dragão** | Finalizar A com M01 enquanto B e, se houver espaço, outros alvos permanecem próximos. | Mostrar as três quedas em sequência, com os impactos enquadrados no mesmo plano. |
 | **I13 · Acúmulo Ígneo** | A resistente. Acertar quatro tiros consecutivos no mesmo alvo. | Acúmulo de calor e dano extra no quarto impacto. Manter a cadência real. |
 | **U13 · Ganância da Fera** | Preparar contador em 99 abates na sessão de gravação e eliminar A pelo combate real. | A última eliminação registra um booster no HUD original. Encerrar na confirmação; a animação aberta com **B** não é necessária para explicar a carta. |
 | **M08 · Sopro de Dragão** | Quadro largo, A e B dentro do leque e C na borda externa, se couber. Sustentar e soltar. | Sopro contínuo cobrindo múltiplos alvos enquanto Nox mantém o ataque, depois desaparece. A variante refletida pertence ao showcase de I11. |

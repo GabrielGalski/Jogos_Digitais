@@ -3,12 +3,19 @@ extends Node2D
 
 const METEOR: Script = preload("res://scripts/bosses/dragon/dragon_meteor.gd")
 const CONTACTS: Script = preload("res://scripts/combat/projectile_enemy_contacts.gd")
-const HEAT_LIMIT: int = 4
+const WIND_EFFECT: Texture2D = preload("res://assets/cards/sets/dragon/mutacao/bater_de_asas_carmesim U12/efeito.png")
+const HEAT_LIMIT: int = 3
 const GREED_KILLS: int = 100
-const METEOR_RANGE: float = 190.0
-const WIND_SPEED: float = 260.0
-const WIND_RADIUS: float = 16.0
-const WIND_DURATION: float = 0.30
+const METEOR_RANGE: float = 220.0
+const METEOR_COUNT: int = 3
+const METEOR_DAMAGE: float = 16.0
+const WIND_REACH: float = 36.0
+const WIND_RADIUS: float = 31.0
+const WIND_FRAME_TIME: float = 0.043
+const WIND_IMPACT_FRAME: int = 3
+const WIND_FRAME_SIZE: int = 64
+const WIND_PIVOT: Vector2 = Vector2(35, 38)
+const WIND_SCALE: float = 2.0
 
 var player: Player
 var service: Node2D
@@ -59,34 +66,39 @@ func enemy_kill(runtime: CardCombatRuntime, attack: CardAttack = null) -> void:
 	if candidates.is_empty():
 		return
 	var combat: CombatEffects = service.call("effects")
-	var target: Node2D = candidates[combat.random.randi_range(0, candidates.size() - 1)]
 	runtime.cooldowns[&"I12"] = runtime.infusion_cooldown()
-	var meteor: Node2D = METEOR.new()
-	meteor.name = "AlliedDragonMeteor"
-	meteor.position = CONTACTS.damage_center(target)
-	meteor.set("aimed", true)
-	meteor.set("fall_time", 0.52)
-	meteor.set("allied_impact", _meteor_impact.bind(attack))
-	add_child(meteor)
+	var available: Array[Node2D] = candidates.duplicate()
+	for index: int in range(METEOR_COUNT):
+		if available.is_empty():
+			available = candidates.duplicate()
+		var target: Node2D = available.pop_at(combat.random.randi_range(0, available.size() - 1))
+		var meteor: METEOR = METEOR.new()
+		meteor.name = "AlliedDragonMeteor"
+		meteor.position = target.global_position
+		meteor.ground_height = float(service.call("height_at", meteor.position))
+		meteor.aimed = true
+		meteor.fall_time = 0.36 + 0.15 * index
+		meteor.allied_impact = _meteor_impact.bind(attack, meteor.ground_height)
+		add_child(meteor)
 
 
-func _meteor_impact(at: Vector2, radius: float, attack: CardAttack) -> void:
+func _meteor_impact(at: Vector2, radius: float, attack: CardAttack, height: float) -> void:
 	if player.dead:
 		return
 	var combat: CombatEffects = service.call("effects")
 	for enemy: Node2D in service.call("enemies"):
-		var center: Vector2 = CONTACTS.damage_center(enemy)
-		if center.distance_squared_to(at) > radius * radius or not _ray(at, center).is_empty():
+		var ground: Vector2 = enemy.global_position
+		if ground.distance_squared_to(at) > radius * radius or not bool(service.call("can_reach_ground_target", at, height, enemy)):
 			continue
 		if attack != null:
-			attack.apply_secondary_hit(enemy, 12.0, at.direction_to(center), combat)
+			attack.apply_secondary_hit(enemy, METEOR_DAMAGE, at.direction_to(ground), combat)
 		else:
-			combat.apply_hit(enemy, 12.0, at.direction_to(center), 0.0)
+			combat.apply_hit(enemy, METEOR_DAMAGE, at.direction_to(ground), 0.0)
 
 
 func dash_started() -> void:
-	_winds.append({"at": player.surface_world_position(), "direction": player.dash_direction,
-		"remaining": WIND_DURATION, "hit": {}})
+	# Resolve the wall query on the physics step, after the dash input.
+	_winds.append({"origin": player.global_position, "direction": player.dash_direction, "age": 0.0})
 
 
 func advance(delta: float, can_fight: bool) -> void:
@@ -102,39 +114,49 @@ func advance(delta: float, can_fight: bool) -> void:
 
 
 func _advance_wind(wind: Dictionary, delta: float) -> bool:
-	var from: Vector2 = wind.at
-	var direction: Vector2 = wind.direction
-	var to: Vector2 = from + direction * WIND_SPEED * minf(delta, float(wind.remaining))
-	var wall: Dictionary = _ray(from, to)
-	if not wall.is_empty():
-		to = wall.position
-	var hits: Dictionary = wind.hit
+	if not wind.has("at"):
+		var origin: Vector2 = wind.origin
+		var direction: Vector2 = wind.direction
+		var center: Vector2 = origin + direction * WIND_REACH
+		var wall: Dictionary = _ray(origin, center)
+		if not wall.is_empty():
+			center = (wall.position as Vector2) - direction * 2.0
+		if not bool(service.call("has_floor", center)):
+			center = origin
+		wind.at = center
+		wind.height = service.call("height_at", center)
+	var before: float = wind.age
+	wind.age = before + delta
+	if before < WIND_FRAME_TIME * WIND_IMPACT_FRAME and float(wind.age) >= WIND_FRAME_TIME * WIND_IMPACT_FRAME:
+		_explode_wind(wind.at, wind.direction, float(wind.height))
+	return float(wind.age) < WIND_FRAME_TIME * 6.0
+
+
+func _explode_wind(center: Vector2, direction: Vector2, height: float) -> void:
+	var combat: CombatEffects = service.call("effects")
 	for enemy: Node2D in service.call("enemies"):
-		var id: int = enemy.get_instance_id()
-		if hits.has(id) or bool(service.call("is_boss", enemy)):
+		if not bool(service.call("valid_enemy", enemy)) or enemy.global_position.distance_squared_to(center) > WIND_RADIUS * WIND_RADIUS \
+				or not bool(service.call("can_reach_ground_target", center, height, enemy)):
 			continue
-		var center: Vector2 = CONTACTS.damage_center(enemy)
-		var nearest: Vector2 = Geometry2D.get_closest_point_to_segment(center, from, to)
-		if center.distance_squared_to(nearest) > WIND_RADIUS * WIND_RADIUS or not _ray(from, center).is_empty():
-			continue
-		hits[id] = true
-		var combat: CombatEffects = service.call("effects")
-		combat.apply_hit(enemy, 4.0, direction, 235.0)
-	wind.at = to
-	wind.remaining = float(wind.remaining) - delta
-	return wall.is_empty() and float(wind.remaining) > 0.0
+		var can_push: bool = enemy is CharacterBody2D and not bool(service.call("is_boss", enemy))
+		var away: Vector2 = center.direction_to(enemy.global_position)
+		if away.is_zero_approx():
+			away = direction
+		if combat.apply_hit(enemy, 5.0, away, 0.0) and can_push and bool(service.call("valid_enemy", enemy)):
+			service.call("shove_enemy", enemy, away, 22.0)
 
 
 func _ray(from: Vector2, to: Vector2) -> Dictionary:
-	return get_world_2d().direct_space_state.intersect_ray(PhysicsRayQueryParameters2D.create(from, to, 1))
+	return get_world_2d().direct_space_state.intersect_ray(PhysicsRayQueryParameters2D.create(from, to, 1, [player.get_rid()]))
 
 
 func _draw() -> void:
 	for wind: Dictionary in _winds:
-		var at: Vector2 = to_local(wind.at).round()
-		var forward: Vector2 = wind.direction
-		var side: Vector2 = forward.orthogonal()
-		var alpha: float = minf(1.0, float(wind.remaining) * 8.0)
-		for lane: int in range(-2, 3):
-			var end: Vector2 = at + side * float(lane * 6) - forward * float(absi(lane) * 3)
-			draw_line((end - forward * float(14 - absi(lane) * 3)).round(), end.round(), Color(1.0, 0.73, 0.70, alpha), 1.0)
+		if not wind.has("at"):
+			continue
+		var ground: Vector2 = wind.at
+		var at: Vector2 = to_local(ground - Vector2(0, float(wind.height))).round()
+		var frame: int = mini(int(float(wind.age) / WIND_FRAME_TIME), 5)
+		var source: Vector2 = Vector2(frame % 3, floori(frame / 3.0)) * WIND_FRAME_SIZE
+		var size: Vector2 = Vector2.ONE * WIND_FRAME_SIZE
+		draw_texture_rect_region(WIND_EFFECT, Rect2(at - WIND_PIVOT * WIND_SCALE, size * WIND_SCALE), Rect2(source, size))

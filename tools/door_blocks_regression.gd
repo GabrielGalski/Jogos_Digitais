@@ -99,7 +99,8 @@ func _run() -> void:
 	await _settle()
 	_check(int(gameplay.call("get_door_cell_count"))==16,"All painted DoorBlock cells must be imported")
 	_check(bool(gameplay.call("is_door_cell_locked",Vector2i(7,4))),"DoorBlock must start closed")
-	_check((gameplay.get_node("DoorBlocks/Door_7_4") as Polygon2D).visible,"Closed door must be visible")
+	var west: Node2D = gameplay.get_node("DoorBlocks/Door_7_4") as Node2D
+	_check(west.visible and not (west.get("strips") as Array).is_empty(), "Closed door draws the authored block")
 	await _capture("closed")
 	_key(true)
 	await create_timer(0.65).timeout
@@ -120,7 +121,9 @@ func _run() -> void:
 	_check(bool(gameplay.call("is_condition_met","switch_a")),"Entering the authored trigger must activate its condition")
 	_check(not bool(gameplay.call("is_door_cell_locked",Vector2i(7,4))),"Matching door must open")
 	_check(bool(gameplay.call("is_door_cell_locked",Vector2i(14,4))),"Other door must remain closed")
-	_check(not (gameplay.get_node("DoorBlocks/Door_7_4") as Polygon2D).visible,"Open door visual must disappear")
+	_check(west.visible, "Opening starts with the block still fading")
+	await create_timer(0.32).timeout
+	_check(not west.visible, "Open door visual disappears after the fade")
 	_key(true)
 	await create_timer(1.2).timeout
 	_key(false)

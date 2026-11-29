@@ -3,6 +3,7 @@ extends SceneTree
 const ENEMY: Script = preload("res://scripts/enemies/open_world_horde_enemy.gd")
 const CATALOG: Script = preload("res://scripts/enemies/open_world_horde_catalog.gd")
 const SHOT: Script = preload("res://scripts/combat/projectiles/open_world_horde_shot.gd")
+const HORDE: Script = preload("res://scripts/dungeon/spirit_horde_encounter.gd")
 var errors: Array[String] = []
 
 
@@ -112,9 +113,16 @@ func _run() -> void:
 			if enemy != null:
 				tally[enemy.species] = int(tally.get(enemy.species, 0)) + 1
 				enemy.take_damage(100.0)
-			if int(encounter.get("phase")) == 2:
+			if int(encounter.get("defeated_count")) >= 120:
 				break
 		var id: String = str(encounter.get("encounter_id"))
+		if id == HORDE.GOLEM_PEDESTAL:
+			encounter.call("_try_miniboss_entry")
+			var elite: Node2D = encounter.get("miniboss")
+			check(is_instance_valid(elite) and int(encounter.get("phase")) == HORDE.Phase.ACTIVE,
+				"The fixed Golem keeps the altar active after the kill target")
+			if is_instance_valid(elite):
+				elite.call("take_damage", 500.0)
 		check(int(encounter.get("defeated_count")) == 120 and int(encounter.get("phase")) == 2, id + " kill criterion and completion")
 		check(encounter.get("completion_reason") == &"kills", id + " exposes completion reason")
 	world.queue_free()

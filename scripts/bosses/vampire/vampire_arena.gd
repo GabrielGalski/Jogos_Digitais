@@ -13,6 +13,7 @@ const MAP_SOURCE: Script = preload("res://scripts/bosses/elemental_golem/arena_m
 const MAP_TILES: Script = preload("res://scripts/bosses/elemental_golem/arena_tiles.gd")
 const STARFIELD: Shader = preload("res://shaders/vampire_starfield.gdshader")
 const FACADE_FADE: Shader = preload("res://shaders/vampire_facade_fade.gdshader")
+const CARD_CATALOG: Script = preload("res://scripts/cards/card_effect_catalog.gd")
 
 const MAP_PATH: String = "res://monster_booster.ldtk"
 const LEVEL_NAME: String = "Room_5_Vampire"
@@ -203,7 +204,11 @@ func _on_boss_health_changed(current: float, maximum: float) -> void:
 
 
 func _on_boss_defeated() -> void:
+	if won:
+		return
 	won = true
+	get_node("/root/BoosterRewards").call("queue_pack", CARD_CATALOG.VAMPIRE_PACK, 3)
+	get_node("/root/BoosterRewards").call("award_fight", self, 1, true)
 	_boss_bar.hide()
 	_set_gate_locked(false)
 

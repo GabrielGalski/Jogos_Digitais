@@ -6,7 +6,7 @@
 script = ExtResource("1")
 card_id = &"CARD_MUT_005"
 display_name = "Espada do Herói"
-description = "Uma espada possuída flutua ao lado de Nox, procura monstros e ataca por conta própria."
+description = "Uma espada possuída caça monstros por conta própria e passa de um alvo a outro antes de voltar a Nox."
 rarity = 3
 effect = 4
 cooldown = 0

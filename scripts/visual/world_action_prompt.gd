@@ -25,6 +25,10 @@ func configure(anchor: Vector2) -> void:
 	position = _anchor
 
 
+func anchor_world_position() -> Vector2:
+	return to_global(_anchor - position)
+
+
 func set_available(available: bool) -> void:
 	if visible == available:
 		return

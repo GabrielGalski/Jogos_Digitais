@@ -9,4 +9,4 @@ display_name = "Núcleo de Eletricidade"
 description = "Um raio atordoa um inimigo próximo. Se ele for derrotado sob o efeito, uma descarga atinge os vizinhos."
 rarity = 2
 effect = 5
-cooldown = 4.5
+cooldown = 2.5

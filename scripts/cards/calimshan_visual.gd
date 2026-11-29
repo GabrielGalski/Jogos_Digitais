@@ -1,7 +1,5 @@
 extends Node2D
 
-enum Kind { GROUND_FIRE, RUNE_LINK }
-
 const FRAMES: SpriteFrames = preload("res://resources/visual/calimshan_frames.tres")
 const RUNES: Array[Texture2D] = [
 	preload("res://assets/cards/sets/elementais_de_calimshan/mutacao/convergencia_primordial U08/runes/rune1.png"),
@@ -10,9 +8,6 @@ const RUNES: Array[Texture2D] = [
 
 static var _material: CanvasItemMaterial
 
-var kind: Kind
-var lifetime: float = 0.0
-var radius: float = 0.0
 var lightning_path: PackedVector2Array = PackedVector2Array()
 var age: float = 0.0
 
@@ -57,31 +52,15 @@ static func unshaded() -> CanvasItemMaterial:
 
 func _ready() -> void:
 	material = unshaded()
-	z_index = 1 if kind != Kind.RUNE_LINK else 3
+	z_index = 3
 
 
 func _process(delta: float) -> void:
 	age += delta
-	if lifetime > 0.0 and age >= lifetime:
-		queue_free()
-		return
 	queue_redraw()
 
 
 func _draw() -> void:
-	match kind:
-		Kind.GROUND_FIRE:
-			_draw_fire()
-		Kind.RUNE_LINK:
-			_draw_lightning()
-
-
-func _draw_fire() -> void:
-	var alpha: float = minf(1.0, (1.0 - age / lifetime) * 3.0)
-	draw_circle(Vector2.ZERO, radius, Color(0.87, 0.13, 0.20, 0.30 * alpha))
-
-
-func _draw_lightning() -> void:
 	if lightning_path.size() < 2:
 		return
 	var phase: float = floorf(age * 28.0)

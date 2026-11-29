@@ -2,6 +2,7 @@ extends SceneTree
 ## Check the LDtk placement and exercise a test-only trader through the level adapter.
 
 const WORLD: String = "res://scenes/maps/open_world.tscn"
+const CATALOG: Script = preload("res://scripts/cards/card_effect_catalog.gd")
 const OUT: String = "res://output/card_trader/"
 
 var checks: int = 0
@@ -43,7 +44,7 @@ func key(code: Key, echo: bool = false) -> void:
 	await process_frame
 
 
-func click(button: Button) -> void:
+func click(button: BaseButton) -> void:
 	var at: Vector2 = button.get_global_rect().get_center()
 	var motion: InputEventMouseMotion = InputEventMouseMotion.new()
 	motion.position = at
@@ -84,6 +85,9 @@ func capture(label: String) -> void:
 
 func _run() -> void:
 	Engine.max_fps = 60
+	var counts: Dictionary = root.get_node("BoosterRewards").get("_counts")
+	for card: CardDefinition in CATALOG.implemented_cards():
+		counts[card.card_id] = 1
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
 	if rendered:
 		root.mode = Window.MODE_WINDOWED
@@ -151,11 +155,12 @@ func _run() -> void:
 		frames_seen[machine.frame] = true
 		await ticks(5)
 	check(frames_seen.size() >= 3 and machine.is_playing(), "Opened animation continues while menu pauses the world")
-	await click(menu.get("manifestation_slot") as Button)
-	await ticks(4)
-	var models: Dictionary = menu.get("model_buttons") as Dictionary
-	check(models.size() == 6, "Existing six selectable cards are retained")
-	await click(models[5] as Button)
+	var available: Array = menu.get("_available")
+	var page: int = available.find_custom(func(card: CardDefinition) -> bool: return card.card_id == &"M08")
+	check(page >= 0, "Carousel includes the Dragon manifestation")
+	if page >= 0:
+		(menu.get("_slider") as HSlider).value = page
+		await click(menu.get("_equip") as TextureButton)
 	check((controller.call("selected_model") as ProceduralManifestationModel).code() == &"M08", "GUI equips the selected manifestation")
 	check(player.global_position == at and player.health == health, "Position and health stay frozen throughout interaction")
 	await capture("02-equipment")

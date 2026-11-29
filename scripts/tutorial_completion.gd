@@ -1,108 +1,62 @@
 extends CanvasLayer
-## Completes the encounter once and owns its health display and ending.
-signal lesson_dismissed(lesson_id: StringName)
+## Owns the tutorial rewards, equipment lesson and departure handoff.
 
-const ELITE_LESSON_DELAY: float = 0.5
-const REWARD_TOAST: PackedScene = preload("res://scenes/visual/booster_reward_toast.tscn")
 const ASTERION_SPEAKER: DialogueSpeaker = preload("res://resources/dialogue/speakers/asterion.tres")
-const ELITE_LESSON_COPY := "ASTERION É UM ELITE\n\nElites fortalecem os inimigos da câmara.\nDerrote o Elite para encerrar o combate."
-const CONTROLS_LESSON_COPY := "COMANDOS\n\nWASD · Mover\nShift · Rolagem dupla\nMouse · Mirar / Clique esquerdo · Disparar\nBotão direito · Parry"
-const SWORD_LESSON_COPY := "ESPADA DE NOX\n\nEspaço · Preparar / recolher\nClique · Arremessar; mouse corrige levemente\n\nRetorna após 3 minions, 1 elite ou alcance.\nCada inimigo recebe dano uma vez por lançamento."
-const TUTORIAL_REWARDS: Array[String] = [
-	"Monster Booster vol. 1",
-	"Monster Booster vol. 2",
-	"Monster Booster vol. 3",
-	"Pack de cartas",
-]
+const FURY_HEART: CardDefinition = preload("res://resources/cards/fury_heart.tres")
+const OPENER: PackedScene = preload("res://scenes/structures/booster_opener.tscn")
+const OPENER_POSITION: Vector2 = Vector2(0, -159)
+const HANDOFF_POSITION: Vector2 = Vector2(0, -180)
 
 var encounter: Node
 var boss: Node
 var player: Player
-var arena: Node
-var rewards_granted: bool = false
-var rewards: Dictionary = {}
+var arena: Node2D
+var inventory: Node
+var rewards: Node
 var completed: bool = false
-var active_lesson: StringName = &""
+var _waiting_for_equipment: bool = false
+var _opening_lesson_seen: bool = false
+var _opener: Node2D
+var _cutscene_camera: Camera2D
 @onready var nox_bar: Range = $Nox/HP
 @onready var boss_panel: Control = $Boss
 @onready var boss_bar: Range = $Boss/HP
-@onready var end_screen: ColorRect = $Ending
-@onready var end_text: Label = $Ending/Text
-@onready var elite_modal: Control = $EliteLesson
-@onready var lesson_text: Label = $EliteLesson/Panel/Content/Margin/Text
-@onready var elite_ok: Button = $EliteLesson/Panel/Content/Ok
+
 
 func setup(owner_encounter: Node) -> void:
 	encounter = owner_encounter
 	boss = encounter.boss
 	player = encounter.player
 	arena = boss.arena
+	inventory = player.get_node("GameplayKit/Manifestations")
+	rewards = get_node("/root/BoosterRewards")
+	inventory.connect("equipment_menu_closed", _on_equipment_closed)
 	player.health_changed.connect(_nox_health)
 	player.defeated.connect(_on_player_defeated)
 	boss.health_changed.connect(_boss_health)
 	boss.defeated.connect(_on_boss_defeated)
 	boss.defeat_animation_finished.connect(_begin_surrender)
-	boss.impact_started.connect(_explain_elite)
 	encounter.dialogue.dialogue_finished.connect(_on_dialogue_finished)
-	elite_ok.pressed.connect(_dismiss_elite_lesson)
 	_nox_health(player.health, player.max_health)
 	_boss_health(boss.health, boss.max_resistance)
 
+
 func _process(_delta: float) -> void:
 	if encounter != null:
-		boss_panel.visible = encounter.phase == encounter.Phase.BOSS or (encounter.phase == encounter.Phase.VICTORY and not rewards_granted)
+		boss_panel.visible = encounter.phase == encounter.Phase.BOSS
 
-func _explain_elite(_point: Vector2) -> void:
-	if encounter.phase == encounter.Phase.BOSS and not has_meta(&"elite_explained"):
-		set_meta(&"elite_explained", true)
-		await get_tree().create_timer(ELITE_LESSON_DELAY).timeout
-		if encounter.phase == encounter.Phase.BOSS and not completed:
-			_show_lesson(&"elite", ELITE_LESSON_COPY)
-
-
-func show_controls_lesson() -> void:
-	if has_meta(&"controls_explained"):
-		lesson_dismissed.emit(&"controls")
-		return
-	set_meta(&"controls_explained", true)
-	_show_lesson(&"controls", CONTROLS_LESSON_COPY)
-
-
-func show_sword_lesson() -> void:
-	if has_meta(&"sword_explained"):
-		return
-	set_meta(&"sword_explained", true)
-	_show_lesson(&"sword", SWORD_LESSON_COPY)
-
-
-func _show_lesson(lesson_id: StringName, message: String) -> void:
-	active_lesson = lesson_id
-	lesson_text.text = message
-	elite_modal.show()
-	get_tree().paused = true
-
-func _dismiss_elite_lesson() -> void:
-	if not elite_modal.visible:
-		return
-	var dismissed_lesson := active_lesson
-	active_lesson = &""
-	elite_modal.hide()
-	get_tree().paused = false
-	lesson_dismissed.emit(dismissed_lesson)
 
 func _nox_health(current: float, maximum: float) -> void:
 	nox_bar.max_value = maximum
 	nox_bar.value = current
 
+
 func _boss_health(current: float, maximum: float) -> void:
 	boss_bar.max_value = maximum
 	boss_bar.value = current
 
+
 func _stop_combat() -> void:
-	if elite_modal.visible:
-		elite_modal.hide()
-	active_lesson = &""
-	get_tree().paused = false
 	encounter.weapon.set_combat_enabled(false)
 	encounter.horde.finish_chamber()
 	encounter.effects.reset_random_seed()
@@ -112,6 +66,7 @@ func _stop_combat() -> void:
 	for shot: Node in get_tree().get_nodes_in_group(&"player_projectiles"):
 		shot.queue_free()
 	encounter.hint.hide()
+
 
 func _on_boss_defeated() -> void:
 	if player.dead or encounter.phase != encounter.Phase.BOSS:
@@ -123,57 +78,191 @@ func _on_boss_defeated() -> void:
 	player.knockback_velocity = Vector2.ZERO
 	player.body.set_motion(Vector2.ZERO)
 
+
 func _begin_surrender() -> void:
 	if encounter.phase != encounter.Phase.VICTORY:
 		return
+	_say(&"asterion_surrender", [
+		"Chega. Eu me rendo.\nToma o Coração de Fúria.",
+		"Acabei de conquistar essa carta. Nem tive tempo de aproveitar.",
+		"⌁",
+		"É uma Mutação. Equipa e vê. Quando derruba alguém com a arma, você fica mais rápido por um tempo.",
+		"[shake rate=12 level=2]Ha![/shake] Você lutou comigo sem uma Mutação equipada nesse treco? Aperta I. Eu te mostro onde vai.",
+	], 2)
+
+
+func _say(id: StringName, texts: Array[String], nox_line: int = -1, speaker: DialogueSpeaker = ASTERION_SPEAKER) -> void:
 	var sequence: DialogueSequence = DialogueSequence.new()
-	sequence.sequence_id = &"asterion_surrender"
-	var speakers: Array[String] = ["ASTERION", "NOX", "ASTERION", "ASTERION", "NOX", "ASTERION", "NOX", "ASTERION"]
-	var texts: Array[String] = [
-		"ESPERA! Eu me rendo! Não precisa me matar!",
-		"⌁◌⋏∿ ⊙⋮⟐ ◊◎ ∿⌁◍ ⧜⋮○",
-		"“As cartas.” Claro. Direto ao assunto.",
-		"Eu entrego a coleção que trouxe. Estas cartas e três pacotes. Um de cada coleção inicial. E você me deixa vivo.",
-		"◌",
-		"Fechado? Sem revanche agora, sem levar o trono e sem contar que eu pedi por favor?",
-		"∿",
-		"A parte de não contar você não promete. Entendi.",
-	]
+	sequence.sequence_id = id
+	var nox: DialogueSpeaker = DialogueSpeaker.new()
+	nox.display_name = "NOX"
 	for index: int in range(texts.size()):
 		var line: DialogueLine = DialogueLine.new()
-		var speaker: DialogueSpeaker = ASTERION_SPEAKER if speakers[index] == "ASTERION" else DialogueSpeaker.new()
-		if speakers[index] != "ASTERION":
-			speaker.display_name = speakers[index]
-		line.speaker = speaker
-		line.text = texts[index]
+		line.speaker = nox if index == nox_line else speaker
+		line.text = "[wave amp=12 freq=4]%s[/wave]" % texts[index] if index == nox_line else texts[index]
 		sequence.lines.append(line)
 	encounter.dialogue.start_dialogue(sequence)
 
+
 func _on_dialogue_finished(sequence_id: StringName) -> void:
-	if sequence_id != &"asterion_surrender" or encounter.phase != encounter.Phase.VICTORY or rewards_granted:
+	if encounter.phase != encounter.Phase.VICTORY:
 		return
-	rewards_granted = true
-	# Packs stay unopened; their card tutorial belongs to the next chamber.
-	rewards = {"cards": ["CARD_MAN_001", "CARD_INF_001"], "packs": [
-		{"set": 1, "unopened": true, "guaranteed_last_slot": "common_mutation"},
-		{"set": 2, "unopened": true}, {"set": 3, "unopened": true}]}
-	player.set_meta(&"tutorial_rewards", rewards)
+	match sequence_id:
+		&"asterion_surrender":
+			if not bool(rewards.call("grant_asterion_card", FURY_HEART)):
+				_begin_surrender.call_deferred()
+				return
+			if not bool(rewards.call("owns", FURY_HEART)):
+				_start_handoff.call_deferred()
+				return
+			_waiting_for_equipment = true
+			inventory.set("tutorial_equip_card", FURY_HEART.card_id)
+			encounter.hint.text = "[I] Equipar Coração de Fúria"
+			encounter.hint.show()
+			player.intro_locked = false
+		&"asterion_pack_debt":
+			_start_handoff.call_deferred()
+		&"asterion_pedestal":
+			_finish_handoff.call_deferred()
+		&"asterion_opening_lesson":
+			encounter.dialogue.process_mode = Node.PROCESS_MODE_INHERIT
+			encounter.dialogue.remove_from_group(&"card_table_modal")
+			get_tree().paused = false
+			_start_pack_viewer.call_deferred()
+
+
+func _on_equipment_closed() -> void:
+	if not _waiting_for_equipment or encounter.phase != encounter.Phase.VICTORY:
+		return
+	var runtime: CardCombatRuntime = player.get_node("BoosterShooter").get("card_runtime") as CardCombatRuntime
+	var mutation: CardDefinition = runtime.copy_loadout().mutation
+	if mutation == null or mutation.card_id != FURY_HEART.card_id:
+		return
+	_waiting_for_equipment = false
+	inventory.set("tutorial_equip_card", &"")
+	encounter.hint.hide()
 	player.intro_locked = true
-	await _present_rewards()
+	var lines: Array[String] = ["◎", "Você sabe contar. Ainda faltam três boosters.", "[shake rate=12 level=2]Guardaaaas![/shake] Tragam a mesa!"]
+	_say.call_deferred(&"asterion_pack_debt", lines, 0)
+
+
+func _start_handoff() -> void:
+	if encounter.phase != encounter.Phase.VICTORY or is_instance_valid(_opener):
+		return
+	if not bool(rewards.call("queue_asterion_packs")):
+		_say(&"asterion_pack_debt", ["Ainda faltam três boosters."])
+		return
+	if String(rewards.call("next_asterion_pack")).is_empty():
+		_enable_departure()
+		player.intro_locked = false
+		return
+
+	var spot: Vector2 = get_viewport().get_canvas_transform() * arena.to_global(OPENER_POSITION)
+	var flash: CanvasLayer
+	var cover: ColorRect
+	if get_viewport().get_visible_rect().has_point(spot):
+		flash = CanvasLayer.new()
+		flash.name = "PedestalRevealFade"
+		flash.layer = 115
+		arena.add_child(flash)
+		cover = ColorRect.new()
+		cover.color = Color(0.10, 0.06, 0.10, 0.0)
+		cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cover.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		flash.add_child(cover)
+		var fade_in: Tween = create_tween()
+		fade_in.tween_property(cover, "color:a", 1.0, 0.12)
+		await fade_in.finished
+	_place_opener()
+	if flash != null:
+		var fade_out: Tween = create_tween()
+		fade_out.tween_property(cover, "color:a", 0.0, 0.16)
+		await fade_out.finished
+		flash.queue_free()
+	var player_camera: Camera2D = boss.camera
+	_cutscene_camera = Camera2D.new()
+	_cutscene_camera.process_callback = Camera2D.CAMERA2D_PROCESS_PHYSICS
+	_cutscene_camera.zoom = player_camera.zoom
+	arena.add_child(_cutscene_camera)
+	_cutscene_camera.global_position = player_camera.get_screen_center_position()
+	_cutscene_camera.make_current()
+	var pan: Tween = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	pan.tween_property(_cutscene_camera, "global_position", arena.to_global(HANDOFF_POSITION), 0.65)
+	await pan.finished
+	_say(&"asterion_pedestal", [
+		"Estão aí os boosters que eu ia abrir hoje à noite. Um de cada volume.",
+		"É tudo o que eu tenho. Agora me deixa em paz.",
+	])
+
+func _place_opener() -> void:
+	_opener = OPENER.instantiate() as Node2D
+	_opener.name = "AsterionBoosterPedestal"
+	_opener.set("interaction_enabled", false)
+	_opener.set("show_reward_from_distance", true)
+	_opener.set("click_interaction_enabled", false)
+	_opener.set("activation_radius", 44.0)
+	_opener.set("minimum_render_depth", arena.get_node("ThronePath").z_index + 1)
+	arena.add_child(_opener)
+	_opener.call("fit_on_platform", 39.375 / absf(arena.global_scale.x), OPENER_POSITION, 0.0)
+	_opener.call("bind_player", player)
+	_opener.call("defer_platform_collision")
+	_opener.connect("interacted", _open_pedestal_pack)
+
+
+func _finish_handoff() -> void:
+	var player_camera: Camera2D = boss.camera
+	var pan: Tween = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	pan.tween_property(_cutscene_camera, "global_position", player_camera.get_screen_center_position(), 0.5)
+	await pan.finished
+	player_camera.make_current()
+	player_camera.reset_smoothing()
+	_cutscene_camera.queue_free()
 	player.intro_locked = false
+	_opener.set("interaction_enabled", true)
+	_opener.set("action_prompt_enabled", true)
+	encounter.hint.text = "[E] no pedestal · Arraste o mouse pela faixa para abrir"
+	encounter.hint.show()
+
+
+func _open_pedestal_pack() -> void:
+	if not _opening_lesson_seen:
+		_opening_lesson_seen = true
+		encounter.hint.hide()
+		encounter.dialogue.process_mode = Node.PROCESS_MODE_ALWAYS
+		encounter.dialogue.add_to_group(&"card_table_modal")
+		get_tree().paused = true
+		_say(&"asterion_opening_lesson", [
+			"[b]ABRIR UM BOOSTER[/b]\nSegure o botão esquerdo e arraste pela faixa do pacote, de uma ponta à outra.",
+			"As cartas vão para a coleção. Depois de ver as cartas, pressione Espaço para voltar.",
+		], -1, null)
+		encounter.dialogue.reveal_current_line()
+		return
+	_start_pack_viewer()
+
+func _start_pack_viewer() -> void:
+	var id: String = rewards.call("next_asterion_pack")
+	if not id.is_empty():
+		if bool(rewards.call("open_pending", player, id, _on_pedestal_pack_closed.bind(id))):
+			encounter.hint.hide()
+
+
+func _on_pedestal_pack_closed(id: String) -> void:
+	var next: String = rewards.call("next_asterion_pack")
+	if next == id:
+		if not completed:
+			encounter.hint.show()
+		return
+	if next.is_empty():
+		_opener.set("interaction_enabled", false)
+		_opener.set("action_prompt_enabled", false)
+	_enable_departure()
+
+
+func _enable_departure() -> void:
 	completed = true
 	encounter.phase = encounter.Phase.FINISHED
+	arena.call("enable_exit_warp")
 
-
-func _present_rewards() -> void:
-	for reward_name: String in TUTORIAL_REWARDS:
-		if not is_instance_valid(boss.actor):
-			return
-		var toast := REWARD_TOAST.instantiate() as Node2D
-		arena.add_child(toast)
-		toast.call(&"play", boss.actor.global_position + Vector2(0.0, -28.0), reward_name)
-		await toast.tree_exited
-		await get_tree().create_timer(0.06).timeout
 
 func _on_player_defeated() -> void:
 	encounter.phase = encounter.Phase.LOST
@@ -182,4 +271,3 @@ func _on_player_defeated() -> void:
 	boss.actor.velocity = Vector2.ZERO
 	boss._restore_camera()
 	encounter.dialogue.close_dialogue()
-	# The arena's PlayerDefeat owns the cinematic and explicit retry at its warp.

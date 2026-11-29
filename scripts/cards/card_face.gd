@@ -42,7 +42,7 @@ var _description: Label
 var _aspect: Label
 
 
-func configure(card: CardDefinition) -> void:
+func configure(card: CardDefinition, roomier_text: bool = false) -> void:
 	_prepare_assets()
 	if _title == null:
 		_build_face()
@@ -69,10 +69,17 @@ func configure(card: CardDefinition) -> void:
 	_symbol.texture = _symbols[kind]
 	_title.text = card.display_name
 	_description.text = card.description
+	var title_width: float = 188.0 if roomier_text else 178.0
+	var description_width: float = 182.0 if roomier_text else 168.0
+	_title.position.x = offset.x + (SOURCE_SIZE.x - title_width) * 0.5
+	_title.size.x = title_width
+	_description.position.x = offset.x + (SOURCE_SIZE.x - description_width) * 0.5
+	_description.size.x = description_width
 	var title_height: int = 0
 	for line: int in _title.get_line_count():
 		title_height += _title.get_line_height(line)
 	_description.position.y = _title.position.y + float(title_height) + 10.0
+	_description.size.y = minf(182.0, _aspect.position.y - _description.position.y - 6.0) if roomier_text else 160.0
 	_aspect.text = ASPECT_NAMES[kind]
 	_aspect.add_theme_color_override("font_color", aspect_color)
 

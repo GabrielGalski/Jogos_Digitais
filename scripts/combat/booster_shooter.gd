@@ -44,6 +44,7 @@ var cooldown: float = 0.0
 var require_mouse_release: bool = true
 var cutscene_pose_active: bool = false
 var aim_screen_override: Vector2 = Vector2.INF
+var cutscene_aim_target: Vector2 = Vector2.INF
 var effects: CombatEffects
 var projectiles: Node2D
 var projectile_presentation: Node2D
@@ -99,16 +100,21 @@ func _process(delta: float) -> void:
 	if not equipped:
 		return
 	_update_rig(delta)
-	cooldown = maxf(cooldown - delta, 0.0)
+	var time_left: float = cooldown - delta if cooldown > 0.0 else cooldown
+	cooldown = maxf(time_left, 0.0)
 	if is_instance_valid(manifestation_driver):
 		var allowed: bool = combat_enabled and not player.dead and not player.intro_locked and not player.mutation_invisible and not player.is_parry_feedback_active() and is_aim_allowed()
 		if not allowed:
 			require_mouse_release = true
 		if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 			require_mouse_release = false
-		manifestation_driver.call("set_trigger", allowed and not require_mouse_release and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
+		var holding_trigger: bool = allowed and not require_mouse_release and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+		if holding_trigger:
+			# Keep the fraction left over from the frame that crossed zero.
+			cooldown = maxf(time_left, -delta)
+		manifestation_driver.call("set_trigger", holding_trigger)
 		return
-	if not combat_enabled or player.intro_locked or player.mutation_invisible or player.is_parry_feedback_active():
+	if not combat_enabled or player.intro_locked or player.mutation_invisible or player.is_parry_feedback_active() or get_tree().has_group(DialogueBox.ACTIVE_GROUP):
 		require_mouse_release = true
 		return
 	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
@@ -239,6 +245,8 @@ func _update_rig(delta: float) -> void:
 
 
 func is_aim_allowed() -> bool:
+	if get_tree().has_group(DialogueBox.ACTIVE_GROUP):
+		return false
 	_resolve_aim()
 	return aim_allowed
 
@@ -328,5 +336,7 @@ func _update_gun_effects(delta: float) -> void:
 
 
 func get_aim_world_position() -> Vector2:
+	if cutscene_aim_target.is_finite():
+		return cutscene_aim_target
 	var cursor: Vector2 = aim_screen_override if aim_screen_override.is_finite() else get_viewport().get_mouse_position()
 	return get_viewport().get_canvas_transform().affine_inverse() * cursor

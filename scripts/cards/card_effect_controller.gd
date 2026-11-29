@@ -11,6 +11,7 @@ const VAMPIRE: Script = preload("res://scripts/cards/vampire_effects.gd")
 const DRAGON: Script = preload("res://scripts/cards/dragon_effects.gd")
 const BITE_RADIUS: float = 28.0
 const GOLEM_IMPACT_DELAY: float = 0.04
+const MANDRAKE_RADIUS: float = 110.0
 var player: Player
 var gun: Node2D
 var runtime: CardCombatRuntime
@@ -55,6 +56,7 @@ func _ready() -> void:
 	add_child(_vampire)
 	_dragon = DRAGON.new()
 	_dragon.name = "DragonEffects"
+	_dragon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_dragon.player = player
 	_dragon.service = self
 	_dragon.rewards = get_node("/root/BoosterRewards")
@@ -118,11 +120,11 @@ func _physics_process(delta: float) -> void:
 	_drain_blasts(delta)
 	_tick_mouths(delta)
 	if kind == 2 and float(runtime.cooldowns.get(&"U03", 0.0)) <= 0.0:
-		runtime.cooldowns[&"U03"] = 2.0
 		var target: Node2D = nearest_enemy(player.global_position, 180.0)
 		if target != null:
 			var ground: Vector2 = target.global_position
 			if has_floor(ground):
+				runtime.cooldowns[&"U03"] = runtime.mutation_cooldown()
 				var at: Vector2 = ground - Vector2(0, height_at(ground))
 				visual(&"warning", at, VISUAL.BITE_WINDUP, BITE_RADIUS)
 				mouths.append({"at": at, "remaining": VISUAL.BITE_WINDUP})
@@ -176,31 +178,27 @@ func activate_mutation() -> bool:
 	if get_tree().paused or player.dead or player.intro_locked or not bool(gun.get("combat_enabled")):
 		return false
 	var kind: int = runtime.mutation_effect()
-	if kind in [MutationCard.CRIMSON_PULSE, MutationCard.MIDNIGHT_PROCESSION]:
+	if kind in [MutationCard.TWILIGHT_MANTLE, MutationCard.CRIMSON_PULSE, MutationCard.MIDNIGHT_PROCESSION]:
 		return _vampire.activate(runtime)
 	if kind == MutationCard.PRIMORDIAL_CONVERGENCE:
 		return _calimshan.activate_rune()
 	if kind == 3 and float(runtime.cooldowns.get(&"U04", 0.0)) <= 0.0:
-		runtime.cooldowns[&"U04"] = 4.0
+		runtime.cooldowns[&"U04"] = runtime.mutation_cooldown()
 		var popup: VISUAL = visual(&"mandrake", player.surface_world_position() - Vector2(0, 32), 0.65)
 		popup.follow = player
-		var pushed: bool = false
+		var origin: Vector2 = player.global_position
+		var ground_height: float = height_at(origin)
+		visual(&"shockwave", player.surface_world_position(), 0.28, MANDRAKE_RADIUS)
 		for enemy: Node2D in enemies():
-			if not enemy is CharacterBody2D or is_boss(enemy) or enemy.global_position.distance_to(player.global_position) > 110.0:
+			if not enemy is CharacterBody2D or is_boss(enemy) or enemy.global_position.distance_squared_to(origin) > MANDRAKE_RADIUS * MANDRAKE_RADIUS:
 				continue
-			var away: Vector2 = player.global_position.direction_to(enemy.global_position)
+			if not can_reach_ground_target(origin, ground_height, enemy):
+				continue
+			var away: Vector2 = origin.direction_to(enemy.global_position)
 			if away.is_zero_approx():
 				away = player.body.facing.normalized()
-			var actor: CharacterBody2D = enemy as CharacterBody2D
-			for step: int in range(6):
-				var motion: Vector2 = away * 3.0
-				if not has_floor(actor.global_position + motion) or actor.move_and_collide(motion) != null:
-					break
-			if actor.has_method("receive_impact"):
-				actor.call("receive_impact", away, 300.0)
-			pushed = true
-		if pushed:
-			visual(&"shockwave", player.surface_world_position(), 0.22, 110.0)
+			shove_enemy(enemy as CharacterBody2D, away, 30.0)
+			_calimshan.stun(enemy, 0.5)
 		return true
 	if kind == 5 and float(runtime.cooldowns.get(&"U06", 0.0)) <= 0.0:
 		_doppelganger()
@@ -225,6 +223,11 @@ func inflict_fire(target: Node2D, attack: CardAttack) -> void:
 func weapon_hit(attack: CardAttack, target: Node2D) -> void:
 	_vampire.primary_hit(runtime, attack, target)
 	_dragon.primary_hit(runtime, attack, target)
+	if attack.element == 2 and attack.infusion_generation == runtime.infusion_generation and not player.dead \
+			and player.health < player.max_health and float(runtime.cooldowns.get(&"I05", 0.0)) <= 0.0:
+		runtime.cooldowns[&"I05"] = attack.infusion_cooldown
+		player.heal_fraction(0.04)
+		visual(&"chimera_heal", player.surface_world_position(), 0.32)
 
 
 func adjust_incoming_damage(amount: float, source: Node2D, enemy_attack: bool) -> float:
@@ -485,6 +488,29 @@ func has_floor(point: Vector2) -> bool:
 func height_at(point: Vector2) -> float:
 	var world: Node = player.get_parent()
 	return float(world.call("_terrain_and_warp_height", point)) if world.has_method("_terrain_and_warp_height") else 0.0
+
+
+func can_reach_ground_target(origin: Vector2, ground_height: float, enemy: Node2D) -> bool:
+	var destination: Vector2 = enemy.global_position
+	if absf(height_at(destination) - ground_height) > 8.0:
+		return false
+	var line: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(origin, destination, 1, [player.get_rid()])
+	return get_world_2d().direct_space_state.intersect_ray(line).is_empty()
+
+
+func shove_enemy(actor: CharacterBody2D, direction: Vector2, distance: float) -> void:
+	var distance_left: float = distance
+	var height: float = height_at(actor.global_position)
+	while distance_left > 0.0:
+		var step: float = minf(distance_left, 4.0)
+		var motion: Vector2 = direction * step
+		var destination: Vector2 = actor.global_position + motion
+		if not has_floor(destination) or absf(height_at(destination) - height) > 8.0 or actor.move_and_collide(motion) != null:
+			break
+		distance_left -= step
+	if actor.has_method(&"sync_floor_height"):
+		actor.call(&"sync_floor_height")
+	actor.reset_physics_interpolation()
 
 
 func companion_direction(from: Vector2, to: Vector2) -> Vector2:

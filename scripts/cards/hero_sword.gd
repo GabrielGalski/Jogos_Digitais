@@ -6,13 +6,15 @@ const CONTACTS: Script = preload("res://scripts/combat/projectile_enemy_contacts
 const AFFILIATION: Script = preload("res://scripts/combat/combat_affiliation.gd")
 const STAB_RADIUS: float = 60.0
 const CUT_RADIUS: float = 32.0
-const LONGCUT_RADIUS: float = 46.0
-const SEARCH_RADIUS: float = 96.0
-const LEASH_RADIUS: float = 112.0
+const LONGCUT_RADIUS: float = 56.0
+const SEARCH_RADIUS: float = 200.0
+const LEASH_RADIUS: float = 280.0
 const HOVER_DISTANCE: float = 30.0
-const PURSUE_SPEED: float = 176.0
-const RETURN_SPEED: float = 140.0
-const SEARCH_INTERVAL: float = 0.15
+const PURSUE_SPEED: float = 290.0
+const RETURN_SPEED: float = 200.0
+const SEARCH_INTERVAL: float = 0.08
+const ATTACK_SPEED: float = 1.5
+const IDLE_RETURN_DELAY: float = 0.85
 const RING_DURATION: float = 0.16
 
 var player: Player
@@ -25,6 +27,7 @@ var _age: float = 0.0
 var _idle_age: float = 0.0
 var _search_remaining: float = 0.0
 var _recovery_remaining: float = 0.0
+var _without_target: float = 0.0
 var _side: float = 1.0
 var _target: Node2D
 var _direction: Vector2 = Vector2.RIGHT
@@ -49,29 +52,25 @@ func _ready() -> void:
 
 func advance(delta: float) -> void:
 	z_index = player.z_index + 1
-	var from_player: float = global_position.distance_squared_to(player.surface_world_position())
-	if from_player > LEASH_RADIUS * LEASH_RADIUS:
-		_move = &"idle"
-		_target = null
-		_ring_time = 0.0
-		queue_redraw()
-		if from_player > 4.0 * LEASH_RADIUS * LEASH_RADIUS:
-			global_position = _home_position()
-		else:
-			_idle_pose(delta)
-			global_position = global_position.move_toward(_home_position(), RETURN_SPEED * delta)
-			return
 	if _ring_time > 0.0:
 		_ring_time = maxf(0.0, _ring_time - delta)
 		queue_redraw()
 	if _move == &"idle":
 		_fly(delta)
 		return
-	_age += delta
+	_age += delta * ATTACK_SPEED
 	var duration: float = FRAMES.get_frame_count(_move) / FRAMES.get_animation_speed(_move)
 	var previous: int = _frame
 	_frame = mini(floori(_age * FRAMES.get_animation_speed(_move)), FRAMES.get_frame_count(_move) - 1)
 	_sprite.frame = _frame
+	if _move != &"longcut" and previous < _hit_frame and _available(_target, player.surface_world_position(), LEASH_RADIUS):
+		var center: Vector2 = CONTACTS.damage_center(_target)
+		var offset: Vector2 = center - global_position
+		if offset.length_squared() > 0.1 and _line_clear(center):
+			_direction = offset.normalized()
+			_sprite.rotation = _direction.angle()
+			var travel_step: float = minf(maxf(0.0, offset.length() - 18.0), PURSUE_SPEED * delta)
+			global_position += _direction * travel_step
 	var travel: float = sin(PI * clampf(_age / duration, 0.0, 1.0))
 	_sprite.position = (_direction * (14.0 + travel * (15.0 if _move == &"stab" else 5.0)) - Vector2(0, 5)).round()
 	if previous < _hit_frame and _frame >= _hit_frame:
@@ -107,13 +106,20 @@ func _fly(delta: float) -> void:
 		_search_remaining = SEARCH_INTERVAL
 		_target = _seek(caster)
 	if not is_instance_valid(_target):
-		global_position = global_position.move_toward(_home_position(), RETURN_SPEED * delta)
+		_without_target += delta
+		if global_position.distance_squared_to(caster) > 4.0 * LEASH_RADIUS * LEASH_RADIUS:
+			global_position = _home_position()
+			reset_physics_interpolation()
+		elif _without_target >= IDLE_RETURN_DELAY:
+			global_position = global_position.move_toward(_home_position(), RETURN_SPEED * delta)
 		return
+	_without_target = 0.0
 	var center: Vector2 = CONTACTS.damage_center(_target)
-	var distant: bool = caster.distance_squared_to(center) > LONGCUT_RADIUS * LONGCUT_RADIUS
-	var approach: float = 36.0 if distant else 22.0
 	var offset: Vector2 = center - global_position
-	if offset.length_squared() > (approach + 0.5) * (approach + 0.5):
+	var distant: bool = offset.length_squared() > CUT_RADIUS * CUT_RADIUS
+	var approach: float = 38.0 if distant else 22.0
+	var can_sweep: bool = _recovery_remaining <= 0.0 and offset.length_squared() <= LONGCUT_RADIUS * LONGCUT_RADIUS and _has_crowd()
+	if not can_sweep and offset.length_squared() > (approach + 0.5) * (approach + 0.5):
 		var goal: Vector2 = center - offset.normalized() * approach
 		global_position = global_position.move_toward(goal, PURSUE_SPEED * delta)
 		return
@@ -122,12 +128,12 @@ func _fly(delta: float) -> void:
 	_direction = offset.normalized()
 	if _direction.is_zero_approx():
 		_direction = Vector2(_side, 0)
-	if _has_crowd():
-		_begin(&"longcut", Vector2(8, 19), 4, LONGCUT_RADIUS, 6.0, 0.65)
+	if can_sweep:
+		_begin(&"longcut", Vector2(8, 19), 4, LONGCUT_RADIUS, 8.0, 0.28)
 	elif distant:
-		_begin(&"stab", Vector2(9, 5), 2, STAB_RADIUS, 7.0, 0.45)
+		_begin(&"stab", Vector2(9, 5), 2, STAB_RADIUS, 9.0, 0.16)
 	else:
-		_begin(&"cut", Vector2(8, 22), 3, CUT_RADIUS, 4.0, 0.35)
+		_begin(&"cut", Vector2(8, 22), 3, CUT_RADIUS, 6.0, 0.14)
 
 
 func _seek(caster: Vector2) -> Node2D:
@@ -135,11 +141,11 @@ func _seek(caster: Vector2) -> Node2D:
 	var best_distance: float = INF
 	for node: Node in get_tree().get_nodes_in_group(&"enemy_bodies"):
 		var enemy: Node2D = node as Node2D
-		if not _available(enemy, caster, SEARCH_RADIUS):
+		if not _available(enemy, caster, LEASH_RADIUS):
 			continue
 		var center: Vector2 = CONTACTS.damage_center(enemy)
 		var distance: float = global_position.distance_squared_to(center)
-		if distance < best_distance and _line_clear(center):
+		if distance < best_distance and (distance <= SEARCH_RADIUS * SEARCH_RADIUS or caster.distance_squared_to(center) <= SEARCH_RADIUS * SEARCH_RADIUS) and _line_clear(center):
 			closest = enemy
 			best_distance = distance
 	return closest
@@ -203,7 +209,7 @@ func _available(enemy: Node2D, center: Vector2, radius: float) -> bool:
 
 
 func _line_clear(at: Vector2) -> bool:
-	var line: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(global_position, at, 1)
+	var line: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(global_position, at, 1, [player.get_rid()])
 	return get_world_2d().direct_space_state.intersect_ray(line).is_empty()
 
 

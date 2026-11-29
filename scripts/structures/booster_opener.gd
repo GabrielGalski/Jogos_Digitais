@@ -15,6 +15,7 @@ const MIN_REWARD_EFFECT_SCALE: float = 0.36
 @export var interaction_enabled: bool = true
 @export var action_prompt_enabled: bool = true
 @export var click_interaction_enabled: bool = false
+@export var show_reward_from_distance: bool = false
 @export_range(32.0, 128.0, 1.0) var activation_radius: float = 68.0
 @export_range(0.0, 32.0, 1.0) var proximity_hysteresis: float = 14.0
 @export_range(0.3, 2.0, 0.05) var opening_duration: float = 1.05
@@ -34,6 +35,7 @@ var _horde_active: bool = false
 var _body_bounds: Rect2
 var _reward_effect_scale: float = 1.0
 var _on_platform: bool = false
+var minimum_render_depth: int = RenderingServer.CANVAS_ITEM_Z_MIN
 var _presented: bool = true
 var _awaiting_clearance: bool = false
 var _appearance: Tween = null
@@ -103,6 +105,10 @@ func set_horde_active(active: bool) -> void:
 	_horde_active = active
 
 
+func reward_prompt() -> Sprite2D:
+	return _action
+
+
 func fit_on_platform(target_width: float, surface_anchor: Vector2, projected_height: float) -> void:
 	scale = Vector2.ONE * target_width / maxf(_body_bounds.size.x, 1.0)
 	position = surface_anchor - _body_bounds.get_center() * scale
@@ -121,8 +127,7 @@ func fit_on_platform(target_width: float, surface_anchor: Vector2, projected_hei
 
 func appear_on_platform() -> void:
 	_presented = false
-	_awaiting_clearance = true
-	_collider.disabled = true
+	defer_platform_collision()
 	var rest_position: Vector2 = _visuals.position
 	_visuals.position.y += 8.0
 	_visuals.modulate.a = 0.0
@@ -131,6 +136,9 @@ func appear_on_platform() -> void:
 	_appearance.tween_property(_visuals, "modulate:a", 1.0, 0.22)
 	_appearance.chain().tween_callback(_finish_appearance)
 
+func defer_platform_collision() -> void:
+	_awaiting_clearance = true
+	_collider.disabled = true
 
 func _finish_appearance() -> void:
 	_presented = true
@@ -141,9 +149,10 @@ func _physics_process(_delta: float) -> void:
 	var available: bool = interaction_enabled and _presented and is_instance_valid(_player) and not _player.dead and not _player.intro_locked
 	var radius: float = activation_radius + (proximity_hysteresis if _nearby else 0.0)
 	var inside: bool = available and _player.surface_world_position().distance_to(_visuals.to_global(aperture_center)) <= radius
-	if inside != _nearby:
-		_nearby = inside
-		_transition_to(inside)
+	_nearby = inside
+	var should_open: bool = available and (show_reward_from_distance or inside)
+	if should_open != (state in [&"opening", &"opened"]):
+		_transition_to(should_open)
 	_action.call("set_available", inside and action_prompt_enabled and state == &"opened")
 
 
@@ -151,7 +160,8 @@ func _update_platform_collision_and_depth() -> void:
 	if not _on_platform or not is_instance_valid(_player):
 		return
 	# Match the actor's depth even though the supporting platform is a floor layer.
-	z_index = _player.z_index + (1 if _player.global_position.y < _collider.global_position.y else -1)
+	var depth: int = _player.z_index + (1 if _player.global_position.y < _collider.global_position.y else -1)
+	z_index = maxi(depth, minimum_render_depth)
 	if not _awaiting_clearance:
 		return
 	var rectangle: RectangleShape2D = _collider.shape as RectangleShape2D

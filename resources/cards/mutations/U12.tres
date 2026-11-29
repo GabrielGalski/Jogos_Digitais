@@ -6,6 +6,6 @@
 script = ExtResource("card")
 card_id = &"CARD_MUT_012"
 display_name = "Bater de Asas Carmesim"
-description = "Seu dash lança uma rajada de vento que fere e afasta monstros menores."
+description = "Seu dash causa uma explosão de vento que fere inimigos próximos e afasta os menores."
 rarity = 0
 effect = 11

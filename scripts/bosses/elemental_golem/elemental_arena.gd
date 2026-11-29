@@ -13,6 +13,7 @@ const TRANSITION: Script = preload("res://scripts/visual/warp_transition.gd")
 const DEFEAT: Script = preload("res://scripts/visual/player_defeat.gd")
 const PLAYER_HUD: PackedScene = preload("res://scenes/ui/player_life_hud.tscn")
 const BOSS_BAR: PackedScene = preload("res://scenes/ui/asterion_boss_bar.tscn")
+const CARD_CATALOG: Script = preload("res://scripts/cards/card_effect_catalog.gd")
 @export var fall_invulnerability_duration: float = 1.0
 @export var platform_dash_distance: float = 128.0
 @export_file("*.ldtk") var map_path: String = "res://monster_booster.ldtk"
@@ -171,7 +172,11 @@ func _on_boss_health(current: float, maximum: float) -> void:
 
 
 func _on_boss_defeated(_actor: Node2D) -> void:
+	if won:
+		return
 	won = true
+	get_node("/root/BoosterRewards").call("queue_pack", CARD_CATALOG.ELEMENTAL_PACK, 3)
+	get_node("/root/BoosterRewards").call("award_fight", self, 1, true)
 	boss_bar.hide()
 	var visual: AnimatedSprite2D = boss.get("sprite") as AnimatedSprite2D
 	boss_remains_state = {"element":int(boss.get("element")),

@@ -6,7 +6,7 @@
 script = ExtResource("1")
 card_id = &"CARD_INF_005"
 display_name = "Essência de Quimera"
-description = "Seus ataques alternam entre queimar, envenenar e empurrar inimigos."
-rarity = 2
+description = "Acelera seus ataques, que alternam entre fogo, veneno e um disparo restaurador que recupera vida ao acertar."
+rarity = 3
 effect = 4
-cooldown = 0
+cooldown = 0.8

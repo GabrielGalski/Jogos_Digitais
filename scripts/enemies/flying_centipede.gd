@@ -271,6 +271,10 @@ func _on_segment_broken(part: Node2D) -> void:
 	defeated.emit()
 
 
+func get_maximum_health() -> float:
+	return SEGMENT_COUNT * SEGMENT.MAX_HEALTH
+
+
 func dismiss() -> void:
 	set_physics_process(false)
 	if _chewing != null:

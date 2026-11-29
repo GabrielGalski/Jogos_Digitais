@@ -3,6 +3,7 @@ extends SceneTree
 const NAV: Script = preload("res://scripts/enemies/ground_horde_navigation.gd")
 const CATALOG: Script = preload("res://scripts/enemies/open_world_horde_catalog.gd")
 const REGION: Script = preload("res://scripts/dungeon/pedestal_arena_region.gd")
+const HORDE: Script = preload("res://scripts/dungeon/spirit_horde_encounter.gd")
 var failures: Array[String] = []
 var metrics: Array[Dictionary] = []
 
@@ -78,11 +79,11 @@ func _check_retarget(encounter: Node2D, navigation: NAV, player: Player, totem: 
 	var destination: Vector2 = REGION.clamp_motion(region, start, portal + Vector2(144, 176), 14.0)
 	var initial_goal: Vector2i = navigation.goal
 	check(start.distance_to(destination) > 64.0, id + " has space to move away from the altar")
-	var following: Dictionary[Node2D, float] = {}
+	var following: Dictionary[int, float] = {}
 	for actor: Node2D in encounter.get("actors") as Array:
 		var distance: float = actor.position.distance_to(destination)
 		if actor.position.distance_to(portal) < 140.0 and distance > float(actor.get("stats").reach) + 16.0:
-			following[actor] = distance
+			following[actor.get_instance_id()] = distance
 	player.global_position = encounter.to_global(destination)
 	player.snap_floor_height()
 	var camera: Camera2D = player.get_node("Camera2D") as Camera2D
@@ -92,8 +93,9 @@ func _check_retarget(encounter: Node2D, navigation: NAV, player: Player, totem: 
 	check(navigation.goal != initial_goal and navigation.center(navigation.goal).distance_to(destination) < 20.0,
 		id + " rebuilds the flow toward Nox after moving below and to the right of the altar")
 	var followed: int = 0
-	for actor: Node2D in following:
-		if is_instance_valid(actor) and float(following[actor]) - actor.position.distance_to(destination) >= 32.0:
+	for actor_id: int in following:
+		var actor: Node2D = instance_from_id(actor_id) as Node2D
+		if is_instance_valid(actor) and following[actor_id] - actor.position.distance_to(destination) >= 32.0:
 			followed += 1
 	check(followed > 0, id + " enemies already at the altar leave to pursue the new position")
 	metrics.append({"id": id, "target_shift_px": start.distance_to(destination), "left_altar": followed, "tracked": following.size()})
@@ -183,6 +185,12 @@ func _run() -> void:
 		check(is_equal_approx(float(encounter.get("elapsed_seconds")), before_pause), id + " timer pauses with gameplay")
 		paused = false
 		await ticks(20 if duration_test else 2)
+		if id == HORDE.GOLEM_PEDESTAL:
+			var elite: Node2D = encounter.get("miniboss")
+			check(is_instance_valid(elite) and int(encounter.get("phase")) == HORDE.Phase.ACTIVE,
+				"The fixed elite keeps the arena open after the timer")
+			if is_instance_valid(elite):
+				elite.call("take_damage", 500.0)
 		check(int(encounter.get("phase")) == 2 and encounter.get("completion_reason") == &"time", id + " timer clears the encounter")
 		check((encounter.get("actors") as Array).is_empty(), id + " clears every survivor")
 		await ticks(16)

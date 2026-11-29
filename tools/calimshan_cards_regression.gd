@@ -130,19 +130,20 @@ func _test_lightning() -> void:
 	driver.call("select_infusion", InfusionCard.LIGHTNING)
 	var struck: Target = _target(Vector2(45, 0))
 	await _ticks(3)
-	check(is_equal_approx(struck.health, 95.0) and struck.is_in_group(&"immobilized_enemies") and _clip_count(&"lightning_a") == 1,
+	check(is_equal_approx(struck.health, 93.0) and struck.is_in_group(&"immobilized_enemies") and _clip_count(&"lightning_a") == 1,
 		"The first authored bolt damages and stuns")
 	var nearby: Target = _target(Vector2(74, 0))
 	var far: Target = _target(Vector2(129, 0))
 	effects.apply_hit(struck, 200.0, Vector2.ZERO, 0.0)
 	await _ticks(3)
-	check(is_equal_approx(nearby.health, 97.0) and far.health == 100.0 and _clip_count(&"discharge") == 1,
+	check(is_equal_approx(nearby.health, 96.0) and far.health == 100.0 and _clip_count(&"discharge") == 1,
 		"A kill during the mark sends the authored discharge only to nearby targets")
 	await _clear()
 	driver.call("select_infusion", InfusionCard.LIGHTNING)
 	struck = _target(Vector2(45, 0))
 	await _ticks(3)
 	check(_clip_count(&"lightning_b") == 1, "The next bolt uses the other authored animation")
+	driver.call("select_infusion", -1)
 	await _ticks(122)
 	check(not struck.is_in_group(&"immobilized_enemies"), "Lightning stun expires")
 	nearby = _target(Vector2(70, 0))
@@ -165,7 +166,7 @@ func _test_burn() -> void:
 	var third_health: float = third.health
 	var smoke: AnimatedSprite2D = ignited.get_node_or_null("Burn") as AnimatedSprite2D
 	check(smoke != null and smoke.z_index < 0, "Burn smoke follows and draws behind its target")
-	check(_clip_count(&"burn") == 1 and float(runtime.cooldowns.get(&"I07", 0.0)) > 2.0,
+	check(_clip_count(&"burn") == 1 and is_equal_approx(float(runtime.cooldowns.get(&"I07", 0.0)), 1.25),
 		"A confirmed shot consumes the burn cooldown once")
 	driver.call("select_infusion", -1)
 	await _ticks(75)
@@ -182,12 +183,12 @@ func _test_ice() -> void:
 	await _ticks(3)
 	check(target.health == 100.0 and _clip_count(&"spikes") == 0, "Ice warns before it strikes")
 	await _ticks(18)
-	check(is_equal_approx(target.health, 97.0) and target.is_in_group(&"frozen_enemies")
+	check(is_equal_approx(target.health, 96.0) and target.is_in_group(&"frozen_enemies")
 		and target.is_in_group(&"immobilized_enemies") and _clip_count(&"frozen") == 1,
 		"Spikes freeze at impact and start the animated overhead status")
 	check(protected.health == 100.0 and not protected.is_in_group(&"immobilized_enemies"), "Immune targets are not frozen by a rejected hit")
 	effects.apply_hit(target, 10.0, Vector2.ZERO, 0.0)
-	check(is_equal_approx(target.health, 86.867), "Frozen targets take exactly 1.33 percent more damage")
+	check(is_equal_approx(target.health, 85.867), "Frozen targets take exactly 1.33 percent more damage")
 	await _ticks(135)
 	check(not target.is_in_group(&"frozen_enemies") and not target.is_in_group(&"immobilized_enemies")
 		and _clip_count(&"frozen") == 0, "Freeze, vulnerability and overlay clear together")
@@ -205,6 +206,9 @@ func _test_dash_fire() -> void:
 	player.set_physics_process(false)
 	check(player.global_position.x > 80.0 and is_equal_approx(center.health, 98.0) and away.health == 100.0,
 		"The fire path hits once on entry and follows the dash")
+	var patches: Array = elements.get("_fire")
+	check(not patches.is_empty() and patches.back().fire.material.get_shader_parameter("dash_direction") == Vector2.RIGHT,
+		"The flame follows actual travel rather than the weapon's aim")
 	await _ticks(28)
 	check(center.health < 98.0 and _clip_count(&"burn") == 1, "Ash Step ignites with the shared non-spreading burn")
 	var shot: CardAttack = runtime.create_attack()
@@ -212,6 +216,35 @@ func _test_dash_fire() -> void:
 	check(shot.manifestation_id == &"M09" and _clip_count(&"burn") == 1, "Prism, fire infusion and dash share one burn per enemy")
 	await _ticks(60)
 	check(away.health < 100.0 and _clip_count(&"burn") == 2, "The charged hit enables spreading on the existing dash burn")
+	await _test_fire_projection()
+
+
+func _test_fire_projection() -> void:
+	await _clear()
+	driver.call("select_mutation", MutationCard.ASH_STEP)
+	var height_query: Callable = elements.get("_height_query")
+	elements.set("_height_query", func(_point: Vector2) -> float: return 12.0)
+	var diagonal: Vector2 = Vector2(-1, 1).normalized()
+	player.dash_charges = 2
+	player.set_physics_process(true)
+	check(player.try_dash(diagonal), "Diagonal dash triggers Ash Step")
+	await _ticks(21)
+	player.set_physics_process(false)
+	var patches: Array = elements.get("_fire")
+	check(not patches.is_empty(), "The diagonal dash leaves ground patches")
+	if not patches.is_empty():
+		var patch: RefCounted = patches.back()
+		var logical: Vector2 = patch.get("point")
+		var flame: ColorRect = patch.get("fire")
+		var material: ShaderMaterial = flame.material as ShaderMaterial
+		var direction: Vector2 = material.get_shader_parameter("dash_direction")
+		var origin: Vector2 = flame.global_position + Vector2(13, 18)
+		check(direction.is_equal_approx(diagonal), "Diagonal flame orientation preserves both axes")
+		check(origin == (logical + Vector2(0, 3 - 12)).round(), "Flame footprint stays on the projected feet of the raised floor")
+		player.global_position += Vector2(42, -25)
+		await _ticks(5)
+		check(flame.global_position == origin - Vector2(13, 18), "The flame stays behind when Nox moves again")
+	elements.set("_height_query", height_query)
 
 
 func _test_runes() -> void:

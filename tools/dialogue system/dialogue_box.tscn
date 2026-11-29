@@ -3,32 +3,33 @@
 [ext_resource type="Script" path="res://tools/dialogue system/dialogue_box.gd" id="1_dialogue"]
 [ext_resource type="FontFile" path="res://assets/font/Fixedsys Excelsior 3.01.ttf" id="2_font"]
 
+[sub_resource type="StyleBoxFlat" id="Style_scroll_track"]
+content_margin_left = 2.0
+content_margin_right = 2.0
+bg_color = Color(0.12, 0.08, 0.15, 0.7)
+
+[sub_resource type="StyleBoxFlat" id="Style_scroll_thumb"]
+content_margin_left = 2.0
+content_margin_right = 2.0
+content_margin_top = 2.0
+content_margin_bottom = 2.0
+bg_color = Color(0.58, 0.42, 0.64, 0.85)
+
+[sub_resource type="StyleBoxFlat" id="Style_scroll_thumb_hover"]
+content_margin_left = 2.0
+content_margin_right = 2.0
+content_margin_top = 2.0
+content_margin_bottom = 2.0
+bg_color = Color(0.75, 0.57, 0.83, 0.95)
+
 [sub_resource type="Theme" id="Theme_dialogue"]
 default_font = ExtResource("2_font")
 default_font_size = 14
-
-[sub_resource type="StyleBoxFlat" id="Style_white"]
-content_margin_left = 1.0
-content_margin_top = 1.0
-content_margin_right = 1.0
-content_margin_bottom = 1.0
-bg_color = Color(0.964706, 0.929412, 0.956863, 1)
-
-[sub_resource type="StyleBoxFlat" id="Style_black"]
-content_margin_left = 2.0
-content_margin_top = 2.0
-content_margin_right = 2.0
-content_margin_bottom = 2.0
-bg_color = Color(0.0352941, 0.027451, 0.0431373, 1)
-
-[sub_resource type="StyleBoxFlat" id="Style_name_purple"]
-content_margin_left = 8.0
-content_margin_top = 2.0
-content_margin_right = 8.0
-content_margin_bottom = 2.0
-bg_color = Color(0.301961, 0.215686, 0.329412, 1)
-
-[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_g0nto"]
+VScrollBar/styles/grabber = SubResource("Style_scroll_thumb")
+VScrollBar/styles/grabber_highlight = SubResource("Style_scroll_thumb_hover")
+VScrollBar/styles/grabber_pressed = SubResource("Style_scroll_thumb_hover")
+VScrollBar/styles/scroll = SubResource("Style_scroll_track")
+VScrollBar/styles/scroll_focus = SubResource("Style_scroll_track")
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_idguq"]
 content_margin_left = 1.0
@@ -56,6 +57,13 @@ content_margin_right = 6.0
 content_margin_bottom = 4.0
 bg_color = Color(0.301961, 0.215686, 0.329412, 0.62)
 
+[sub_resource type="StyleBoxFlat" id="Style_white"]
+content_margin_left = 1.0
+content_margin_top = 1.0
+content_margin_right = 1.0
+content_margin_bottom = 1.0
+bg_color = Color(0.964706, 0.929412, 0.956863, 1)
+
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_g0nto"]
 content_margin_left = 1.0
 content_margin_top = 1.0
@@ -81,7 +89,6 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-mouse_filter = 2
 theme = SubResource("Theme_dialogue")
 
 [node name="SafeArea" type="MarginContainer" parent="Interface" unique_id=1071221517]
@@ -110,50 +117,6 @@ custom_minimum_size = Vector2(0, 88)
 layout_mode = 2
 size_flags_horizontal = 4
 theme_override_constants/separation = 5
-
-[node name="PortraitColumn" type="VBoxContainer" parent="Interface/SafeArea/Layout/DialogueRow" unique_id=1049377338]
-visible = false
-custom_minimum_size = Vector2(88, 0)
-layout_mode = 2
-size_flags_vertical = 8
-theme_override_constants/separation = 0
-
-[node name="NameOuter" type="PanelContainer" parent="Interface/SafeArea/Layout/DialogueRow/PortraitColumn" unique_id=740392606]
-custom_minimum_size = Vector2(88, 18)
-layout_mode = 2
-size_flags_horizontal = 0
-theme_override_styles/panel = SubResource("Style_white")
-
-[node name="NameBlack" type="PanelContainer" parent="Interface/SafeArea/Layout/DialogueRow/PortraitColumn/NameOuter" unique_id=1024007192]
-layout_mode = 2
-theme_override_styles/panel = SubResource("Style_black")
-
-[node name="NameInner" type="PanelContainer" parent="Interface/SafeArea/Layout/DialogueRow/PortraitColumn/NameOuter/NameBlack" unique_id=1038588474]
-layout_mode = 2
-theme_override_styles/panel = SubResource("Style_name_purple")
-
-[node name="NameMargin" type="MarginContainer" parent="Interface/SafeArea/Layout/DialogueRow/PortraitColumn/NameOuter/NameBlack/NameInner" unique_id=649328623]
-layout_mode = 2
-
-[node name="Name" type="Label" parent="Interface/SafeArea/Layout/DialogueRow/PortraitColumn/NameOuter/NameBlack/NameInner/NameMargin" unique_id=1575051201]
-layout_mode = 2
-theme_override_colors/font_shadow_color = Color(0, 0, 0, 1)
-theme_override_constants/shadow_offset_x = 1
-theme_override_constants/shadow_offset_y = 1
-theme_override_constants/outline_size = 1
-theme_override_font_sizes/font_size = 12
-text = "PERSONAGEM"
-horizontal_alignment = 1
-
-[node name="PortraitOuter" type="PanelContainer" parent="Interface/SafeArea/Layout/DialogueRow/PortraitColumn" unique_id=1098197775]
-custom_minimum_size = Vector2(88, 65)
-layout_mode = 2
-theme_override_styles/panel = SubResource("StyleBoxEmpty_g0nto")
-
-[node name="Portrait" type="TextureRect" parent="Interface/SafeArea/Layout/DialogueRow/PortraitColumn/PortraitOuter" unique_id=1586281170]
-layout_mode = 2
-expand_mode = 1
-stretch_mode = 5
 
 [node name="DialogueColumn" type="VBoxContainer" parent="Interface/SafeArea/Layout/DialogueRow" unique_id=79453307]
 layout_mode = 2
@@ -185,11 +148,19 @@ theme_override_constants/margin_bottom = 2
 layout_mode = 2
 theme_override_constants/separation = 2
 
+[node name="Name" type="Label" parent="Interface/SafeArea/Layout/DialogueRow/DialogueColumn/BodyOuter/BodyBlack/BodyInner/BodyMargin/Content" unique_id=1575051201]
+layout_mode = 2
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 1)
+theme_override_constants/shadow_offset_x = 1
+theme_override_constants/shadow_offset_y = 1
+theme_override_constants/outline_size = 1
+theme_override_font_sizes/font_size = 12
+text = "PERSONAGEM"
+
 [node name="Text" type="RichTextLabel" parent="Interface/SafeArea/Layout/DialogueRow/DialogueColumn/BodyOuter/BodyBlack/BodyInner/BodyMargin/Content" unique_id=2121220853]
-custom_minimum_size = Vector2(0, 42)
+custom_minimum_size = Vector2(0, 20)
 layout_mode = 2
 size_flags_vertical = 3
-mouse_filter = 2
 theme_override_colors/default_color = Color(0.964706, 0.929412, 0.956863, 1)
 theme_override_colors/font_outline_color = Color(0.0352941, 0.027451, 0.0431373, 1)
 theme_override_constants/line_separation = 1
@@ -197,11 +168,17 @@ theme_override_constants/outline_size = 1
 theme_override_font_sizes/normal_font_size = 12
 theme_override_font_sizes/bold_font_size = 12
 bbcode_enabled = true
-scroll_active = false
+scroll_following_visible_characters = true
 
-[node name="Choices" type="VBoxContainer" parent="Interface/SafeArea/Layout/DialogueRow/DialogueColumn/BodyOuter/BodyBlack/BodyInner/BodyMargin/Content" unique_id=527929088]
+[node name="ChoicesScroll" type="ScrollContainer" parent="Interface/SafeArea/Layout/DialogueRow/DialogueColumn/BodyOuter/BodyBlack/BodyInner/BodyMargin/Content" unique_id=103654045]
 visible = false
+custom_minimum_size = Vector2(0, 32)
 layout_mode = 2
+horizontal_scroll_mode = 0
+
+[node name="Choices" type="VBoxContainer" parent="Interface/SafeArea/Layout/DialogueRow/DialogueColumn/BodyOuter/BodyBlack/BodyInner/BodyMargin/Content/ChoicesScroll" unique_id=527929088]
+layout_mode = 2
+size_flags_horizontal = 3
 theme_override_constants/separation = 0
 
 [node name="ContinueRow" type="HBoxContainer" parent="Interface/SafeArea/Layout/DialogueRow/DialogueColumn/BodyOuter/BodyBlack/BodyInner/BodyMargin/Content" unique_id=262559927]

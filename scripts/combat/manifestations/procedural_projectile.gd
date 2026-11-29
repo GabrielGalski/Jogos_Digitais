@@ -2,6 +2,7 @@ extends Node2D
 ## Projectile executor. Contacts, native blast and attached DOT do not depend on art.
 
 signal impacted(at: Vector2, model: ProceduralManifestationModel, radius: float, direction: Vector2)
+signal native_blast
 signal split_reached(at: Vector2, direction: Vector2, lifetime: float)
 const CONTACTS: Script = preload("res://scripts/combat/projectile_enemy_contacts.gd")
 const VISUAL: Script = preload("res://scripts/visual/weapons/procedural_projectile_visual.gd")
@@ -218,6 +219,7 @@ func _impact(contact: Dictionary, body: Node2D) -> void:
 
 
 func _blast(body: Node2D) -> void:
+	native_blast.emit()
 	var primary: Node2D = body if _valid_enemy(body) else null
 	if primary != null:
 		attack.apply_primary_hit(primary, global_position, direction, effects)

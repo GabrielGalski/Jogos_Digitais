@@ -21,14 +21,15 @@ func configure(description: Dictionary) -> void:
 	z_index = -15
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	y_sort_enabled = true
-	_visual = VISUAL.new() as Node2D
-	_visual.name = "Presentation"
 	var is_central: bool = bool(data.get("Central", false))
 	var display_scale: float = clampf(float(data.get("DisplayScale", 1.0 if is_central else VISUAL.SMALL_SCALE)), 0.125, 4.0)
 	var ground_height: float = float(data.get("GroundHeight", 0.0))
-	_visual.call("configure", is_central, display_scale)
-	_visual.position.y = -ground_height
-	add_child(_visual)
+	if not data.has("InteractionBounds"):
+		_visual = VISUAL.new() as Node2D
+		_visual.name = "Presentation"
+		_visual.call("configure", is_central, display_scale)
+		_visual.position.y = -ground_height
+		add_child(_visual)
 	if is_central:
 		_platform = PLATFORM.new() as Node2D
 		_platform.name = "Platform"
@@ -38,7 +39,8 @@ func configure(description: Dictionary) -> void:
 	_action.name = "ActionPrompt"
 	add_child(_action)
 	var prompt_height: float = -121.0 * display_scale if is_central else -23.0 * display_scale - 5.0
-	_action.call("configure", Vector2(0, roundf(prompt_height - ground_height)))
+	var prompt_offset: Vector2 = data.get("PromptOffset", Vector2(0, prompt_height))
+	_action.call("configure", (prompt_offset - Vector2(0, ground_height)).round())
 
 
 func spawn_position() -> Vector2:
@@ -46,6 +48,9 @@ func spawn_position() -> Vector2:
 
 
 func supports_feet(world_feet: Vector2) -> bool:
+	if data.has("InteractionBounds"):
+		var bounds: Rect2 = data.InteractionBounds
+		return bounds.has_point(to_local(world_feet))
 	if _platform != null:
 		return bool(_platform.call("supports_feet", world_feet))
 	return _visual != null and bool(_visual.call("supports_feet", to_local(world_feet) / _visual.scale))
@@ -60,7 +65,8 @@ func _physics_process(_delta: float) -> void:
 	var available: bool = inside and can_travel()
 	var interact: bool = bool(data.get("Interact", false))
 	_action.call("set_available", available and interact)
-	_visual.call("set_active", available and bool(data.get("ShowActivation", false)))
+	if _visual != null:
+		_visual.call("set_active", available and bool(data.get("ShowActivation", false)))
 	if not is_instance_valid(actor): return
 	if not inside:
 		_armed = true
@@ -97,6 +103,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if can_interact():
 		_armed = false
 		_action.call("set_available", false)
-		_visual.call("set_active", false)
+		if _visual != null:
+			_visual.call("set_active", false)
 		get_viewport().set_input_as_handled()
 		travel_requested.emit(self)

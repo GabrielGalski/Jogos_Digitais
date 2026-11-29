@@ -52,7 +52,7 @@ func _process(delta: float) -> void:
 
 
 func set_element(phase: int) -> void:
-	var colors: Array[Color] = [Color("#fa412d"), Color("#67e649"), Color("#ffdc45")]
+	var colors: Array[Color] = [Color("#fa412d"), Color("#67e649"), Color("#8affde")]
 	var shader: ShaderMaterial = ShaderMaterial.new()
 	shader.shader = preload("res://shaders/chimera_projectile.gdshader")
 	shader.set_shader_parameter(&"element_color", colors[phase])

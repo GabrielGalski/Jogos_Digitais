@@ -85,6 +85,10 @@ func is_alive() -> bool:
 	return health > 0.0 and not is_queued_for_deletion()
 
 
+func get_maximum_health() -> float:
+	return MAX_HEALTH
+
+
 func get_current_health() -> float:
 	return health
 

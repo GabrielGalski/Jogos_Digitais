@@ -7,11 +7,16 @@ const SOIL_SURFACE: Script = preload("res://scripts/visual/tutorial_soil_surface
 const WARP_TRANSITION: Script = preload("res://scripts/visual/warp_transition.gd")
 const PLAYER_DEFEAT: Script = preload("res://scripts/visual/player_defeat.gd")
 const JUMPER: Script = preload("res://scripts/debug/scene_jumper.gd")
+const WARP_VISUAL: Script = preload("res://scripts/visual/warp_visual.gd")
+const ACTION_PROMPT: Script = preload("res://scripts/visual/world_action_prompt.gd")
+const COLLECTION: Script = preload("res://scripts/cards/card_collection.gd")
 
 var entry_player_state: Dictionary = {}
 var entrance_complete: bool = false
 var _elemental_jump_requested: bool = false
 var _departing: bool = false
+var _exit_warp: Node2D
+var _exit_prompt: Sprite2D
 @onready var player: Player = $Mox
 
 
@@ -26,8 +31,11 @@ func _ready() -> void:
 	kit.set("combat_enabled", false)
 	player.add_child(kit)
 	_restore_player_state()
+	kit.get_node("Manifestations").call("select_mutation", -1)
+	player.get_node("BoosterShooter").hide()
 	# Both the standalone arena and LDtk gates put the feet at the platform centre.
 	var entrance: Node2D = get_node("EntranceWarp") as Node2D
+	entrance.z_index = $ThronePath.z_index + 1
 	player.position = entrance.position - Vector2(0, 3)
 	var defeat: CanvasLayer = PLAYER_DEFEAT.new() as CanvasLayer
 	defeat.name = "PlayerDefeat"
@@ -55,20 +63,61 @@ func request_scene_jump() -> void:
 	if player.dead:
 		get_node("/root/SceneJumper").call("travel_to_scene", self, JUMPER.ELEMENTAL_SCENE)
 		return
-	var encounter: Node = get_node("MinotaurChair/TutorialEncounter")
-	var completion: Node = encounter.get("completion") as Node
-	completion.call("_dismiss_elite_lesson")
 	get_tree().paused = false
 	_elemental_jump_requested = true
 
 
 func _process(_delta: float) -> void:
+	if is_instance_valid(_exit_prompt):
+		_exit_prompt.call("set_available", _can_leave())
 	if _elemental_jump_requested and entrance_complete and not _departing:
 		_elemental_jump_requested = false
-		_depart_to_elemental.call_deferred()
+		_depart.call_deferred(JUMPER.ELEMENTAL_SCENE)
 
+func enable_exit_warp() -> void:
+	if is_instance_valid(_exit_warp):
+		return
+	get_node("EntranceWarp").queue_free()
+	_exit_warp = WARP_VISUAL.new() as Node2D
+	_exit_warp.name = "ExitWarp"
+	_exit_warp.position = Vector2(0, -99)
+	_exit_warp.z_index = $ThronePath.z_index + 1
+	add_child(_exit_warp)
+	_exit_warp.call("set_active", true)
+	_exit_prompt = ACTION_PROMPT.new() as Sprite2D
+	add_child(_exit_prompt)
+	_exit_prompt.call("configure", _exit_warp.position + Vector2(0, -21))
 
-func _depart_to_elemental() -> void:
+func _can_leave() -> bool:
+	return is_instance_valid(_exit_warp) and not _departing and not player.dead and not player.intro_locked \
+		and not player.is_dashing() and bool(_exit_warp.call("supports_feet", _exit_warp.to_local(player.to_global(Vector2(0, 3)))))
+
+func _input(event: InputEvent) -> void:
+	var key: InputEventKey = event as InputEventKey
+	if key == null or not key.pressed or key.echo or (key.physical_keycode != KEY_E and key.keycode != KEY_E):
+		return
+	if _can_leave() and not get_tree().has_group(&"card_table_modal") and not get_tree().has_group(DialogueBox.ACTIVE_GROUP):
+		get_viewport().set_input_as_handled()
+		_depart.call_deferred(JUMPER.WORLD_SCENE)
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	var key: InputEventKey = event as InputEventKey
+	if key == null or not key.pressed or key.echo:
+		return
+	var code: Key = key.physical_keycode if key.physical_keycode != KEY_NONE else key.keycode
+	if code == KEY_R and open_card_collection():
+		get_viewport().set_input_as_handled()
+
+func open_card_collection() -> bool:
+	if _departing or not entrance_complete or get_tree().paused or player.dead or player.intro_locked:
+		return false
+	if get_tree().has_group(&"card_table_modal") or get_tree().has_group(DialogueBox.ACTIVE_GROUP):
+		return false
+	player.get_node("GameplayKit/Manifestations").call("suspend_trigger")
+	add_child(COLLECTION.new() as CanvasLayer)
+	return true
+
+func _depart(destination: String) -> void:
 	if _departing:
 		return
 	_departing = true
@@ -81,7 +130,7 @@ func _depart_to_elemental() -> void:
 	var transition: CanvasLayer = get_node("WarpTransition") as CanvasLayer
 	transition.call("play", false, player)
 	await transition.finished
-	get_node("/root/SceneJumper").call("travel_to_scene", self, JUMPER.ELEMENTAL_SCENE, player)
+	get_node("/root/SceneJumper").call("travel_to_scene", self, destination, player)
 
 
 func _restore_player_state() -> void:

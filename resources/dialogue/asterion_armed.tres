@@ -1,22 +1,30 @@
 [gd_resource type="Resource" script_class="DialogueSequence" format=3]
 
 [ext_resource type="Script" path="res://tools/dialogue system/dialogue_sequence.gd" id="1_sequence"]
-[ext_resource type="Script" path="res://tools/dialogue system/dialogue_choice.gd" id="2_hjem6"]
 [ext_resource type="Script" path="res://tools/dialogue system/dialogue_line.gd" id="2_line"]
-[ext_resource type="Resource" path="res://resources/dialogue/speakers/asterion.tres" id="3_hjem6"]
+[ext_resource type="Resource" path="res://resources/dialogue/speakers/asterion.tres" id="3_asterion"]
+[ext_resource type="Script" path="res://tools/dialogue system/dialogue_speaker.gd" id="4_speaker"]
 
-[sub_resource type="Resource" id="Threat"]
-script = ExtResource("2_line")
-speaker = ExtResource("3_hjem6")
-text = "Você está apontando esse booster para MIM?! Abaixe essa coisa, monstrinho!"
+[sub_resource type="Resource" id="Speaker_nox"]
+script = ExtResource("4_speaker")
+display_name = "NOX"
 
-[sub_resource type="Resource" id="Call"]
+[sub_resource type="Resource" id="Line_1"]
 script = ExtResource("2_line")
-speaker = ExtResource("3_hjem6")
-text = "[shake rate=18 level=4]MINOTAUROS![/shake] Tirem esse colecionador de perto das minhas cartas!"
-next_line_index = -2
+speaker = ExtResource("3_asterion")
+text = "Isso aí dispara?"
+
+[sub_resource type="Resource" id="Line_2"]
+script = ExtResource("2_line")
+speaker = SubResource("Speaker_nox")
+text = "[wave amp=12 freq=4]⋏[/wave]"
+
+[sub_resource type="Resource" id="Line_3"]
+script = ExtResource("2_line")
+speaker = ExtResource("3_asterion")
+text = "Dispara, você sabe usar e quer saber se eu prefiro resolver isso sentado ou de pé. [shake rate=18 level=4]MINOTAUROS![/shake]"
 
 [resource]
 script = ExtResource("1_sequence")
 sequence_id = &"asterion_armed_response"
-lines = Array[ExtResource("2_line")]([SubResource("Threat"), SubResource("Call")])
+lines = Array[ExtResource("2_line")]([SubResource("Line_1"), SubResource("Line_2"), SubResource("Line_3")])

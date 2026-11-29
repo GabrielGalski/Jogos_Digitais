@@ -14,7 +14,7 @@ var _touching: Dictionary[int, bool] = {}
 var _player: Node2D = null
 var _previous_feet: Vector2 = Vector2.ZERO
 var _frames: SpriteFrames = null
-var _bush_shape: CapsuleShape2D = null
+var _bush_shapes: Dictionary[Vector2, CapsuleShape2D] = {}
 
 
 static func is_vegetation_source(definition: Dictionary) -> bool:
@@ -88,7 +88,7 @@ func build(layers: Array, definitions: Dictionary, textures: RefCounted, height_
 		bushes.append(plant)
 
 
-func _merge_rectangles(rectangles: Array[Rect2]) -> Array[Rect2]:
+static func _merge_rectangles(rectangles: Array[Rect2]) -> Array[Rect2]:
 	var changed: bool = true
 	while changed:
 		changed = false
@@ -109,12 +109,16 @@ func _merge_rectangles(rectangles: Array[Rect2]) -> Array[Rect2]:
 
 func _add_bush_collision(plant: Node2D, origin: Vector2, painted: Array) -> void:
 	var footprint: Rect2 = Rect2(origin + BUSH_FOOTPRINT.position, BUSH_FOOTPRINT.size)
+	add_lower_body(plant, footprint, painted, _bush_shapes)
+
+
+static func add_lower_body(plant: Node2D, footprint: Rect2, painted: Array, shapes: Dictionary[Vector2, CapsuleShape2D]) -> StaticBody2D:
 	var regions: Array[Rect2] = []
 	for part: Rect2 in painted:
 		var clipped: Rect2 = footprint.intersection(part)
 		if clipped.has_area() and not regions.has(clipped): regions.append(clipped)
 	regions = _merge_rectangles(regions)
-	if regions.is_empty(): return
+	if regions.is_empty(): return null
 	var solid: StaticBody2D = StaticBody2D.new()
 	solid.name = "Solid"
 	solid.collision_layer = 1
@@ -128,12 +132,13 @@ func _add_bush_collision(plant: Node2D, origin: Vector2, painted: Array) -> void
 		# Artwork moves up on raised terrain; physics stays on the map plane.
 		collider.position = region.get_center() - plant.position
 		if whole:
-			if _bush_shape == null:
-				_bush_shape = CapsuleShape2D.new()
-				_bush_shape.radius = BUSH_FOOTPRINT.size.y * 0.5
-				_bush_shape.height = BUSH_FOOTPRINT.size.x
-			collider.shape = _bush_shape
-			collider.rotation = PI * 0.5
+			if not shapes.has(region.size):
+				var capsule: CapsuleShape2D = CapsuleShape2D.new()
+				capsule.radius = minf(region.size.x, region.size.y) * 0.5
+				capsule.height = maxf(region.size.x, region.size.y)
+				shapes[region.size] = capsule
+			collider.shape = shapes[region.size]
+			collider.rotation = PI * 0.5 if region.size.x >= region.size.y else 0.0
 		else:
 			# Partial/erased stamps never acquire a solid invisible lower half.
 			var rectangle: RectangleShape2D = RectangleShape2D.new()
@@ -143,6 +148,7 @@ func _add_bush_collision(plant: Node2D, origin: Vector2, painted: Array) -> void
 		bounds = bounds.merge(region)
 	plant.set_meta(&"footprint", bounds)
 	plant.set_meta(&"collision_regions", regions)
+	return solid
 
 
 func _grass_frames(textures: RefCounted) -> SpriteFrames:

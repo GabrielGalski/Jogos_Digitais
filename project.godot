@@ -11,7 +11,9 @@ config_version=5
 [application]
 
 config/name="Monster Booster"
-run/main_scene="res://scenes/maps/open_world.tscn"
+run/main_scene="res://scenes/dungeon/ldtk_arena.tscn"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="Monster Booster Tutorial"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 
 [autoload]

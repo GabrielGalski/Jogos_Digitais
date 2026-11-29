@@ -29,6 +29,7 @@ func _ready() -> void:
 		physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	if kind == &"blast":
 		lifetime = GOLEM_FRAMES.get_frame_count(&"blast") / GOLEM_FRAMES.get_animation_speed(&"blast")
+	if kind in [&"blast", &"shockwave", &"chimera_heal"]:
 		var unshaded: CanvasItemMaterial = CanvasItemMaterial.new()
 		unshaded.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
 		material = unshaded
@@ -48,6 +49,12 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	var fade: float = clampf(1.0 - age / lifetime, 0.0, 1.0)
 	match kind:
+		&"chimera_heal":
+			for index: int in range(3):
+				var point: Vector2 = Vector2((index - 1) * 6, -8.0 - age * 28.0 - (index % 2) * 5.0).round()
+				var color: Color = Color(0.53, 1.0, 0.89, fade)
+				draw_line(point - Vector2(2, 0), point + Vector2(3, 0), color, 1.0)
+				draw_line(point - Vector2(0, 2), point + Vector2(0, 3), color, 1.0)
 		&"ember_burst":
 			for index: int in range(6):
 				var point: Vector2 = (Vector2.from_angle(TAU * index / 6.0) * (4.0 + 12.0 * (1.0 - fade))).round()
@@ -61,7 +68,7 @@ func _draw() -> void:
 			var reach: float = radius * (1.0 - fade * fade)
 			for i: int in range(8):
 				var angle: float = TAU * i / 8.0
-				draw_arc(Vector2.ZERO, maxf(2, reach), angle, angle + 0.55, 8, Color(1, 1, 1, fade * 0.55), 1.5)
+				draw_arc(Vector2.ZERO, maxf(2, reach), angle, angle + 0.62, 10, Color(1, 1, 1, fade * 0.72), 2.0)
 		&"warning":
 			_draw_bite(mini(BITE_STRIKE_FRAME - 1, int(age * BITE_FRAMES.get_animation_speed(&"bite"))))
 		&"mouth":

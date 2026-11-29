@@ -3,6 +3,7 @@ extends SceneTree
 
 const SCENES: Array[String] = ["res://scenes/maps/open_world.tscn", "res://scenes/dungeon/ldtk_arena.tscn",
 	"res://scenes/tutorial_arena.tscn", "res://scenes/bosses/elemental_golem_arena.tscn"]
+const CATALOG: Script = preload("res://scripts/cards/card_effect_catalog.gd")
 var checks: int = 0
 var failures: int = 0
 var scene: Node
@@ -34,7 +35,7 @@ func key(code: Key) -> void:
 	await process_frame
 
 
-func click(button: Button) -> void:
+func click(button: BaseButton) -> void:
 	var center: Vector2 = button.get_global_rect().get_center()
 	var motion: InputEventMouseMotion = InputEventMouseMotion.new()
 	motion.position = center
@@ -66,37 +67,30 @@ func _menu_contract(first_scene: bool) -> void:
 	if menu == null:
 		return
 	check((controller.call("selected_model") as ProceduralManifestationModel).code() == previous, "Opening does not cycle the equipped weapon")
-	var slots: HBoxContainer = menu.get("_slots") as HBoxContainer
-	check(slots.get_child_count() == 3 and not (slots.get_child(1) as Button).disabled and not (slots.get_child(2) as Button).disabled, "All three card slots are enabled")
+	var stage: Control = menu.get("_stage") as Control
+	check((menu.get("_visible_ids") as Array).size() == 3, "Carousel renders the current card and both neighbors")
 	if first_scene:
-		await create_timer(0.25).timeout
 		await capture("01_slots")
-	await click(menu.get("manifestation_slot") as Button)
-	await create_timer(0.4).timeout
-	var choices: Dictionary = menu.get("model_buttons") as Dictionary
-	check(choices.size() == 8, "All eight models fit in the manifestation picker")
+	var runtime: CardCombatRuntime = gun.get("card_runtime") as CardCombatRuntime
+	var removed_id: StringName = runtime.manifestation_id()
+	await click(stage.get_node("ManifestationSlot") as Button)
+	check(runtime.manifestation_id().is_empty() and gun.call("fire_once") == null, "Empty manifestation cannot fire")
+	var available: Array = menu.get("_available")
+	check(available[int(menu.get("_page"))].card_id == removed_id, "Unequipped card returns to the carousel focus")
+	await key(KEY_RIGHT)
+	var slide: Tween = menu.get("_slide")
+	check(slide != null and slide.is_running(), "Right key animates the carousel")
+	for code: StringName in [&"M02", &"M05", &"M08", &"CARD_INF_003", &"CARD_MUT_004"]:
+		if code == &"CARD_INF_003" and runtime.infusion_effect() == 2 or code == &"CARD_MUT_004" and runtime.mutation_effect() == 3:
+			continue
+		var page: int = available.find_custom(func(card: CardDefinition) -> bool: return card.card_id == code)
+		check(page >= 0, "Card is offered by the collection: " + String(code))
+		if page >= 0:
+			(menu.get("_slider") as HSlider).value = page
+			await click(menu.get("_equip") as TextureButton)
+	check(runtime.manifestation_id() == &"M08" and runtime.infusion_effect() == 2 and runtime.mutation_effect() == 3, "Carousel equips all three card types")
 	if first_scene:
 		await capture("02_cards")
-	await click(choices[1] as Button)
-	check((controller.call("selected_model") as ProceduralManifestationModel).code() == &"M02", "Clicking Massa de Slime equips its existing model")
-	check((choices[1] as Button).button_pressed, "The selected card remains visibly selected")
-	await click(choices[6] as Button)
-	check((controller.call("selected_model") as ProceduralManifestationModel).code() == &"M05", "The Basilisk card equips its new projectile model")
-	await click(choices[5] as Button)
-	var dragon: ProceduralManifestationModel = controller.call("selected_model") as ProceduralManifestationModel
-	check(dragon.code() == &"M08" and dragon.card.display_name == "Garganta de Dragão", "The Dragon Throat card equips its channel")
-	menu.call("show_aspect", 1)
-	await process_frame
-	choices = menu.get("model_buttons") as Dictionary
-	check(choices.size() == 8, "All eight infusions are available")
-	await click(choices[2] as Button)
-	check((gun.get("card_runtime") as CardCombatRuntime).copy_loadout().infusion.card_id == &"CARD_INF_003", "Infusion selector equips Odopi")
-	menu.call("show_aspect", 2)
-	await process_frame
-	choices = menu.get("model_buttons") as Dictionary
-	check(choices.size() == 8, "All eight mutations are available")
-	await click(choices[3] as Button)
-	check((gun.get("card_runtime") as CardCombatRuntime).copy_loadout().mutation.card_id == &"CARD_MUT_004", "Mutation selector equips Mandrake")
 	check(actor.position == at and actor.health == health, "Simulation stays paused during selection")
 	await key(KEY_I)
 	await process_frame
@@ -139,6 +133,9 @@ func _firing_contract(first_scene: bool) -> void:
 
 func _run() -> void:
 	Engine.max_fps = 60
+	var counts: Dictionary = root.get_node("BoosterRewards").get("_counts")
+	for card: CardDefinition in CATALOG.implemented_cards():
+		counts[card.card_id] = 1
 	if DisplayServer.get_name() != "headless":
 		root.mode = Window.MODE_WINDOWED
 		root.size = Vector2i(1280, 720)

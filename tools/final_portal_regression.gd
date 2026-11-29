@@ -2,6 +2,7 @@ extends SceneTree
 ## Real six-altar events, symmetric castle layout and rendered alpha/color checks.
 
 const WORLD: PackedScene = preload("res://scenes/maps/open_world.tscn")
+const SCENES: Script = preload("res://scripts/debug/scene_jumper.gd")
 const INSECTS: Script = preload("res://scripts/visual/insect_palettes.gd")
 const BIOME: Script = preload("res://scripts/visual/biome_enemy_palette.gd")
 const OUT: String = "res://output/final_portal/"
@@ -227,6 +228,20 @@ func _run() -> void:
 		await check_rendered_layers()
 	var encounters: Array = world.get_node("SpiritHordes").get("encounters") as Array
 	check(encounters.size() == 6, "All six production altar encounters are tracked")
+	var gate: Node2D = portal.get_node("FinalWarp")
+	var static_sprite: Sprite2D = portal.get_node("Presentation/WhiteStatic")
+	var material: ShaderMaterial = static_sprite.material as ShaderMaterial
+	var runes: ShaderMaterial = (portal.get_node("Presentation/Runes") as Sprite2D).material as ShaderMaterial
+	var approach: Vector2 = portal.global_position + Vector2(0, 36)
+	place(approach)
+	var collision: KinematicCollision2D = KinematicCollision2D.new()
+	check(player.test_move(player.global_transform, Vector2(0, -64), collision)
+		and collision.get_collider() == portal.get_node("Solid"), "Nox cannot walk through the portal base")
+	place(approach + collision.get_travel())
+	var first_frame: float = float(material.get_shader_parameter(&"elapsed"))
+	await ticks(8)
+	check(static_sprite.visible and float(material.get_shader_parameter(&"elapsed")) > first_frame,
+		"White static animates before any altar is cleared")
 	for index: int in range(encounters.size()):
 		var encounter: Node2D = encounters[index] as Node2D
 		encounter.call("skip_to_completion")
@@ -234,16 +249,44 @@ func _run() -> void:
 		var completed: int = index + 1
 		check(int(portal.get("completed_altars")) == completed and int(portal.get("active_runes")) == completed * 4, "Each real cleared event lights four new runes")
 		check(bool(portal.get("ready_for_final_battle")) == (completed == 6), "Readiness requires the sixth altar")
-		check((portal.get_node("Presentation/WhiteStatic") as Sprite2D).visible == (completed == 6), "Static only activates with all six altars")
+		check(int(runes.get_shader_parameter(&"active_runes")) == completed * 4, "The rune lights keep pace with altar progress")
+		check(bool(gate.call("can_interact")) == (completed == 6), "Interaction unlocks only after the sixth altar")
+		if completed == 5:
+			_press_e()
+			await ticks(2)
+			check(not bool(world.get("_travel_busy")) and current_scene == world, "E does not travel with five altars cleared")
 		encounter.emit_signal("cleared")
 		check(int(portal.get("completed_altars")) == completed, "Duplicate completion cannot charge another group")
 		if rendered and completed in [1, 3, 5, 6]:
 			await capture("portal_%d_altars" % completed)
 	check(bool(world.get_node("Gameplay").call("is_condition_met", "all_six_altars_clear")), "Six altars set the local readiness condition")
-	check(not portal.has_signal("travel_requested") and not portal.has_method("can_travel"), "Final battle travel is not implemented")
+	check(not gate.has_node("Presentation"), "Final portal does not render the generic warp")
+	check(bool(gate.call("can_interact")), "The restored portal keeps its E interaction after the sixth altar")
+	first_frame = float(material.get_shader_parameter(&"elapsed"))
+	await ticks(10)
+	check(float(material.get_shader_parameter(&"elapsed")) > first_frame, "White static animates after charging")
 	if rendered:
 		await capture_enemy_palette()
-	world.queue_free()
+	place(approach + collision.get_travel())
+	_press_e()
+	for frame: int in range(240):
+		if current_scene != world:
+			break
+		await ticks(1)
+	check(is_instance_valid(current_scene) and current_scene.scene_file_path == SCENES.VAMPIRE_SCENE,
+		"Pressing E on the charged final portal loads the Vampire arena")
+	if is_instance_valid(current_scene):
+		current_scene.queue_free()
 	await ticks(3)
 	print("FINAL_PORTAL_REGRESSION ", "PASS" if failures.is_empty() else "FAIL", " | checks=", checks, " failures=", failures.size())
 	quit(0 if failures.is_empty() else 1)
+
+
+func _press_e() -> void:
+	var key: InputEventKey = InputEventKey.new()
+	key.physical_keycode = KEY_E
+	key.pressed = true
+	Input.parse_input_event(key)
+	var release: InputEventKey = key.duplicate() as InputEventKey
+	release.pressed = false
+	Input.parse_input_event(release)

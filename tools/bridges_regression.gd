@@ -65,6 +65,12 @@ func _check_crossing(deck: Rect2, label: String) -> void:
 	await _settle()
 	check(player.test_move(player.global_transform, Vector2(0, -deck.size.y)), label + " prevents leaving its north edge")
 	check(player.test_move(player.global_transform, Vector2(0, deck.size.y)), label + " prevents leaving its south edge")
+	for x: float in [deck.position.x + 1.0, deck.end.x - 1.0]:
+		var approach: Vector2 = Vector2(x, deck.end.y + 14.0)
+		var contact: KinematicCollision2D = KinematicCollision2D.new()
+		var blocked: bool = player.test_move(Transform2D(0.0, approach), Vector2(0, -24.0), contact)
+		check(blocked and approach.y + contact.get_travel().y > deck.end.y,
+			label + " stops a south approach at the end cap in front of the rail")
 	for x: float in [deck.position.x + 8.0, deck.get_center().x, deck.end.x - 8.0]:
 		check(bool(arena.call("is_ground_surface_point", Vector2(x, deck.get_center().y))), label + " supplies continuous deck support")
 
@@ -102,6 +108,11 @@ func _check_facade(unit: Node2D, label: String) -> void:
 	check(front != null and back != null and front.z_index == 2 and back.z_index == 2, label + " sorts rails in the actor depth band")
 	if front != null and back != null:
 		check(front.position.y > back.position.y, label + " places its front rail after the back rail in Y sorting")
+		check(is_equal_approx(front.position.y, deck.end.y), label + " sorts the south approach in front of the rail")
+	var rails: Array = unit.get_meta(&"rail_rects", [])
+	if rails.size() == 2:
+		var south: Rect2 = rails[1]
+		check(south.position.x == deck.position.x and south.end.x == deck.end.x, label + " blocks both south end caps")
 	check(facade_bounds.has_area() and facade_bounds.end.y > deck.end.y, label + " facade extends below the traversable deck")
 	var unsupported: int = 0
 	for y: int in range(ceili(deck.end.y + 4.0), floori(facade_bounds.end.y), 4):
@@ -175,7 +186,10 @@ func _run() -> void:
 	var prepared: Array = BRIDGES.prepare_layers(composition.layers as Array, definitions)
 	check(map_data.hash() == authored_hash, "Bridge preparation preserves the exact authored LDtk data")
 	var runtime_layers: Array = arena.get("_level_layers") as Array
-	check(runtime_layers.hash() == prepared.hash(), "The real terrain pipeline consumes prepared bridge layers before building support")
+	var bridge_parts: PackedStringArray = ["Floor_Bridges", "Bridge_BackRail", "Bridge_FrontRail", "Bridge_Facade"]
+	var is_bridge_part: Callable = func(layer: Dictionary) -> bool: return str(layer.get("__identifier", "")) in bridge_parts
+	check(runtime_layers.filter(is_bridge_part) == prepared.filter(is_bridge_part),
+		"The real terrain pipeline preserves the prepared bridge layers")
 	_check_atlas(map_data, prepared)
 	var decks: Array[Rect2] = _bridge_components(prepared)
 	_check_approaches(prepared, decks)

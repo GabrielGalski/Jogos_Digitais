@@ -20,6 +20,7 @@ func equip(loadout: CardLoadout) -> bool:
 	_loadout = loadout.duplicate(true) as CardLoadout
 	if old_infusion != (_loadout.infusion.card_id if _loadout.infusion != null else &""):
 		infusion_generation += 1
+		chimera_phase = 0
 	if old_mutation != (_loadout.mutation.card_id if _loadout.mutation != null else &""):
 		mutation_generation += 1
 		mutation_remaining = 0.0
@@ -64,6 +65,7 @@ func create_attack() -> CardAttack:
 			attack.slaad_carrier = true
 			cooldowns[&"I04"] = _loadout.infusion.cooldown
 		if attack.infusion_effect == 4:
+			attack.fire_interval /= 1.25
 			attack.element = chimera_phase
 			chimera_phase = (chimera_phase + 1) % 3
 	return attack
@@ -83,6 +85,10 @@ func infusion_effect() -> int:
 
 func infusion_cooldown() -> float:
 	return _loadout.infusion.cooldown if _loadout != null and _loadout.infusion != null else 0.0
+
+
+func mutation_cooldown() -> float:
+	return _loadout.mutation.cooldown if _loadout != null and _loadout.mutation != null else 0.0
 
 
 func manifestation_id() -> StringName:

@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://jli26ixcdk7n"
+path="res://.godot/imported/bleep014.wav-27e55153e59a2a0ad2f30a226b77cd65.sample"
+
+[deps]
+
+source_file="res://assets/audio/dialogue beeps/bleep014.wav"
+dest_files=["res://.godot/imported/bleep014.wav-27e55153e59a2a0ad2f30a226b77cd65.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

@@ -6,6 +6,7 @@
 script = ExtResource("card")
 card_id = &"CARD_MUT_009"
 display_name = "Manto do Crepúsculo"
-description = "Amortece o próximo golpe. O manto se recompõe depois de um tempo sem sofrer dano."
+description = "Pressione F para armar o manto e bloquear por completo o próximo ataque inimigo."
 rarity = 0
 effect = 8
+cooldown = 7.0

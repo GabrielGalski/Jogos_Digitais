@@ -4,7 +4,7 @@ class_name BoosterCardStack
 signal card_presented(index: int)
 signal card_dropped()
 
-const CARD_WIDTH: float = 80.0
+const MAX_CARD_ZOOM: float = 1.06
 const STACK_POSITIONS: Array[Vector2] = [
 	Vector2.ZERO,
 	Vector2(-2.0, 2.0),
@@ -41,8 +41,9 @@ func _ready() -> void:
 	reset_cards()
 
 
-func set_reward(reward: Array[CardDefinition]) -> void:
-	_card_scale = CARD_WIDTH / CardFace.ART_BOUNDS.size.x
+func set_reward(reward: Array[CardDefinition], pack_size: Vector2) -> void:
+	var fit: Vector2 = pack_size / CardFace.ART_BOUNDS.size
+	_card_scale = minf(fit.x, fit.y) / MAX_CARD_ZOOM
 	_half_size = CardFace.ART_BOUNDS.size * _card_scale * 0.5
 	cards.clear()
 	for index: int in range(_slots.size()):
@@ -165,7 +166,7 @@ func _update_spread_cards(delta: float) -> void:
 	for index in cards.size():
 		var card := cards[index]
 		if card == dragged_card:
-			card.scale = Vector2.ONE * _damp(card.scale.x, _card_scale * 1.06, 16.0, delta)
+			card.scale = Vector2.ONE * _damp(card.scale.x, _card_scale * MAX_CARD_ZOOM, 16.0, delta)
 			continue
 
 		card.position = _damp_vector(card.position, target_positions[index], 12.0, delta)

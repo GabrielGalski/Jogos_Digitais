@@ -56,8 +56,6 @@ func apply_primary_hit(target: Node2D, hit_position: Vector2, direction: Vector2
 	if is_instance_valid(service) and is_instance_valid(target) and bool(target.call("is_alive")):
 		if element == 1:
 			service.call("poison", target, maxf(0.5, damage * 0.2), 3.0, self)
-		elif element == 2 and target.has_method("receive_impact"):
-			target.call("receive_impact", direction, maxf(120.0, impact_impulse * 1.5))
 		if slaad_available():
 			_slaad_used = bool(service.call("attach_slaad", target))
 		if confirmed and infusion_effect == InfusionCard.FIRE:
@@ -72,17 +70,23 @@ func apply_secondary_hit(target: Node2D, amount: float, direction: Vector2, effe
 	# Derived hits keep their snapshot and kill credit; only explicit kill effects can chain.
 	if is_instance_valid(target) and is_instance_valid(effects):
 		var impact: Vector2 = effects.CONTACTS.damage_center(target)
-		return _apply_damage(target, amount, direction, impulse, effects, impact, cascade_depth)
+		return _apply_damage(target, amount, direction, impulse, effects, impact, cascade_depth, true)
 	return false
 
 
-func _apply_damage(target: Node2D, amount: float, direction: Vector2, impulse: float, effects: CombatEffects, impact: Vector2, depth: int = 0) -> bool:
+func _apply_damage(target: Node2D, amount: float, direction: Vector2, impulse: float, effects: CombatEffects, impact: Vector2, depth: int = 0, secondary: bool = false) -> bool:
 	var at: Vector2 = effects.CONTACTS.damage_center(target)
 	var credited_amount: float = CombatEffects.damage_after_freeze(target, amount)
-	return effects.apply_hit(target, amount, direction, impulse, func() -> void:
+	var tint: Color = Color.WHITE
+	if element >= 0:
+		var palette: Array[Color] = [Color("#ffc092"), Color("#a8ed92"), Color("#a5f7de")]
+		tint = palette[element]
+	elif secondary and infusion_effect in [InfusionCard.LIGHTNING, InfusionCard.ICE, InfusionCard.FIRE, InfusionCard.DRAGON_METEOR]:
+		tint = Color("#a5e5ff") if infusion_effect in [InfusionCard.LIGHTNING, InfusionCard.ICE] else Color("#ffc092")
+	var on_kill: Callable = func() -> void:
 		if on_weapon_kill.is_valid():
 			on_weapon_kill.call()
 		var service: Node = runtime.host() if runtime != null else null
 		if is_instance_valid(service):
 			service.call("weapon_kill", self, at, impact, credited_amount, depth)
-	)
+	return effects.apply_hit(target, amount, direction, impulse, on_kill, tint)

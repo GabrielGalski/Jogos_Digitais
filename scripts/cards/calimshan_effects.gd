@@ -4,6 +4,9 @@ extends Node2D
 const VISUAL: Script = preload("res://scripts/cards/calimshan_visual.gd")
 const CONTACTS: Script = preload("res://scripts/combat/projectile_enemy_contacts.gd")
 const RUNE_PATH: Script = preload("res://scripts/cards/rune_link_path.gd")
+const ASH_STEP_SHADER: Shader = preload("res://shaders/ash_step_fire.gdshader")
+const FIRE_FRAME_SIZE: Vector2 = Vector2(26, 25)
+const FIRE_FRAME_ORIGIN: Vector2 = Vector2(13, 18)
 const LIGHTNING_RANGE: float = 150.0
 const LIGHTNING_STUN: float = 2.0
 const DISCHARGE_RANGE: float = 72.0
@@ -11,7 +14,7 @@ const BURN_DURATION: float = 3.0
 const BURN_INTERVAL: float = 0.5
 const BURN_SPREAD_RANGE: float = 44.0
 const ICE_RANGE: float = 140.0
-const ICE_RADIUS: float = 27.0
+const ICE_RADIUS: float = 32.0
 const ICE_WARNING: float = 0.28
 const ICE_DURATION: float = 2.2
 const FIRE_RADIUS: float = 11.0
@@ -38,7 +41,7 @@ class GroundFire extends RefCounted:
 	var point: Vector2
 	var height: float
 	var remaining: float
-	var fire: Node2D
+	var fire: ColorRect
 
 var player: Player
 var combat: CombatEffects
@@ -94,7 +97,7 @@ func advance(delta: float, runtime: CardCombatRuntime, active: bool) -> void:
 
 
 func inflict_fire(target: Node2D, attack: CardAttack) -> void:
-	if not _targetable(target) or player.dead or float(attack.runtime.cooldowns.get(&"I07", 0.0)) > 0.0:
+	if attack.infusion_generation != attack.runtime.infusion_generation or not _targetable(target) or player.dead or float(attack.runtime.cooldowns.get(&"I07", 0.0)) > 0.0:
 		return
 	attack.runtime.cooldowns[&"I07"] = attack.infusion_cooldown
 	_ignite(target, attack, true)
@@ -108,6 +111,11 @@ func enemy_defeated(id: int, at: Vector2) -> void:
 	condition.charge_attack = null
 
 
+func stun(target: Node2D, duration: float) -> void:
+	if _targetable(target):
+		_immobilize(_condition(target), duration, false)
+
+
 func _try_lightning(runtime: CardCombatRuntime) -> void:
 	var targets: Array[Node2D] = _nearby(player.surface_world_position(), LIGHTNING_RANGE)
 	if targets.is_empty():
@@ -119,12 +127,13 @@ func _try_lightning(runtime: CardCombatRuntime) -> void:
 	var at: Vector2 = CONTACTS.damage_center(target)
 	var clip: StringName = &"lightning_a" if _lightning_variant == 0 else &"lightning_b"
 	_lightning_variant = 1 - _lightning_variant
-	VISUAL.play_sprite(self, clip, at, Vector2.ONE, Vector2(0, -28))
+	var bolt: AnimatedSprite2D = VISUAL.play_sprite(self, clip, at, Vector2(1.25, 1.2), Vector2(0, -28))
+	bolt.speed_scale = 0.8
 	runtime.cooldowns[&"I06"] = attack.infusion_cooldown
 	var state: Condition = _condition(target)
 	state.charge_left = LIGHTNING_STUN
 	state.charge_attack = attack
-	if attack.apply_secondary_hit(target, 5.0, Vector2.ZERO, combat):
+	if attack.apply_secondary_hit(target, 7.0, Vector2.ZERO, combat):
 		if _targetable(target):
 			_immobilize(state, LIGHTNING_STUN, false)
 	else:
@@ -143,9 +152,9 @@ func _resolve_discharges() -> void:
 				continue
 			var offset: Vector2 = CONTACTS.damage_center(target) - origin
 			var arc: AnimatedSprite2D = VISUAL.play_sprite(self, &"discharge", origin,
-				Vector2(maxf(8.0, offset.length()) / 64.0, 0.85), Vector2(32, 0))
+				Vector2(maxf(8.0, offset.length()) / 64.0, 1.15), Vector2(32, 0))
 			arc.rotation = offset.angle()
-			attack.apply_secondary_hit(target, 3.0, offset.normalized(), combat)
+			attack.apply_secondary_hit(target, 4.0, offset.normalized(), combat)
 
 
 func _try_ice(runtime: CardCombatRuntime) -> void:
@@ -174,15 +183,16 @@ func _tick_ice(delta: float) -> void:
 	var attack: CardAttack = _ice_attack
 	_ice_attack = null
 	var at: Vector2 = _ice_ground - Vector2(0, _ice_height)
-	var spikes: AnimatedSprite2D = VISUAL.play_sprite(self, &"spikes", at, Vector2(1.26, 1.12), Vector2(0, -14))
+	var spikes: AnimatedSprite2D = VISUAL.play_sprite(self, &"spikes", at, Vector2(1.48, 1.28), Vector2(0, -14))
 	spikes.frame = 2
+	spikes.speed_scale = 0.85
 	for enemy: Node2D in _enemies_query.call():
 		if not _targetable(enemy):
 			continue
 		var ground: Vector2 = enemy.global_position
 		if ground.distance_squared_to(_ice_ground) <= ICE_RADIUS * ICE_RADIUS \
 				and absf(_height(ground) - _ice_height) <= FLOOR_TOLERANCE \
-				and attack.apply_secondary_hit(enemy, 3.0, Vector2.ZERO, combat) and _targetable(enemy):
+				and attack.apply_secondary_hit(enemy, 4.0, Vector2.ZERO, combat) and _targetable(enemy):
 			_immobilize(_condition(enemy), ICE_DURATION, true)
 
 
@@ -201,7 +211,7 @@ func _immobilize(state: Condition, duration: float, frozen: bool) -> void:
 		state.freeze_left = maxf(state.freeze_left, duration)
 		state.target.add_to_group(&"frozen_enemies")
 		if not is_instance_valid(state.snow):
-			state.snow = VISUAL.play_sprite(self, &"frozen", _above_head(state.target, 7.0), Vector2.ONE * 0.8)
+			state.snow = VISUAL.play_sprite(self, &"frozen", _above_head(state.target, 9.0), Vector2.ONE * 1.05)
 	else:
 		state.stun_left = maxf(state.stun_left, duration)
 
@@ -209,7 +219,7 @@ func _immobilize(state: Condition, duration: float, frozen: bool) -> void:
 func _ignite(target: Node2D, attack: CardAttack, spreads: bool) -> void:
 	var state: Condition = _condition(target)
 	if not is_instance_valid(state.smoke):
-		state.smoke = VISUAL.play_sprite(target, &"burn", _above_head(target, 9.0), Vector2.ONE * 0.20)
+		state.smoke = VISUAL.play_sprite(target, &"burn", _above_head(target, 12.0), Vector2.ONE * 0.30)
 		state.smoke.z_index = -1
 		state.burn_tick = BURN_INTERVAL
 	state.burn_left = BURN_DURATION
@@ -237,7 +247,7 @@ func _tick_conditions(delta: float) -> void:
 				state.snow.queue_free()
 			state.snow = null
 		elif is_instance_valid(state.snow):
-			state.snow.global_position = _above_head(state.target, 7.0).round()
+			state.snow.global_position = _above_head(state.target, 9.0).round()
 		if state.stun_left <= 0.0 and state.freeze_left <= 0.0 and state.target.is_in_group(&"immobilized_enemies"):
 			state.target.remove_from_group(&"immobilized_enemies")
 		if state.burn_left > 0.0:
@@ -248,7 +258,7 @@ func _tick_conditions(delta: float) -> void:
 
 func _tick_burn(state: Condition, delta: float) -> void:
 	if is_instance_valid(state.smoke):
-		state.smoke.global_position = _above_head(state.target, 9.0).round()
+		state.smoke.global_position = _above_head(state.target, 12.0).round()
 	if state.spread_left >= 0.0:
 		state.spread_left -= delta
 		if state.spread_left <= 0.0:
@@ -258,7 +268,7 @@ func _tick_burn(state: Condition, delta: float) -> void:
 	if state.burn_tick <= 0.0001:
 		state.burn_tick += BURN_INTERVAL
 		if state.burn_attack != null:
-			state.burn_attack.apply_secondary_hit(state.target, 1.0, Vector2.ZERO, combat)
+			state.burn_attack.apply_secondary_hit(state.target, 1.5, Vector2.ZERO, combat)
 		else:
 			combat.apply_hit(state.target, 1.0, Vector2.ZERO, 0.0)
 	if state.burn_left <= 0.0:
@@ -287,20 +297,40 @@ func _spread_burn(state: Condition) -> bool:
 
 
 func dash_moved(from: Vector2, to: Vector2) -> void:
+	var direction: Vector2 = from.direction_to(to)
+	if direction.is_zero_approx():
+		return
 	if _fire.is_empty() or _fire[-1].point.distance_to(from) > FIRE_SPACING * 1.8:
-		_place_fire(from)
+		_place_fire(from, direction)
 	if _fire.is_empty() or _fire[-1].point.distance_to(to) >= FIRE_SPACING:
-		_place_fire(to)
+		_place_fire(to, direction)
 
 
-func _place_fire(point: Vector2) -> void:
+func _place_fire(point: Vector2, direction: Vector2) -> void:
 	if not _has_floor(point):
 		return
 	var patch: GroundFire = GroundFire.new()
 	patch.point = point
 	patch.height = _height(point)
 	patch.remaining = FIRE_LIFETIME
-	patch.fire = _ground_visual(VISUAL.Kind.GROUND_FIRE, point, patch.height, FIRE_LIFETIME, FIRE_RADIUS)
+	var feet: Vector2 = point + player.to_global(Vector2(0, 3)) - player.global_position
+	if not _has_floor(feet):
+		feet = point
+	var anchor: Vector2 = (feet - Vector2(0, _height(feet))).round()
+	var flame: ColorRect = ColorRect.new()
+	flame.name = "AshStepFire"
+	flame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	flame.size = FIRE_FRAME_SIZE
+	flame.z_index = 1
+	var shader_material: ShaderMaterial = ShaderMaterial.new()
+	shader_material.shader = ASH_STEP_SHADER
+	shader_material.set_shader_parameter("lifetime", FIRE_LIFETIME)
+	shader_material.set_shader_parameter("dash_direction", direction)
+	shader_material.set_shader_parameter("phase", fposmod(point.dot(Vector2(0.71, 0.39)), 12.0))
+	flame.material = shader_material
+	add_child(flame)
+	flame.global_position = anchor - FIRE_FRAME_ORIGIN
+	patch.fire = flame
 	_fire.append(patch)
 	if _fire.size() > 28:
 		var oldest: GroundFire = _fire.pop_front()
@@ -310,11 +340,15 @@ func _place_fire(point: Vector2) -> void:
 
 func _tick_fire(delta: float) -> void:
 	for index: int in range(_fire.size() - 1, -1, -1):
-		_fire[index].remaining -= delta
-		if _fire[index].remaining <= 0.0:
-			if is_instance_valid(_fire[index].fire):
-				_fire[index].fire.queue_free()
+		var patch: GroundFire = _fire[index]
+		patch.remaining -= delta
+		if patch.remaining <= 0.0:
+			if is_instance_valid(patch.fire):
+				patch.fire.queue_free()
 			_fire.remove_at(index)
+		elif is_instance_valid(patch.fire):
+			var shader_material: ShaderMaterial = patch.fire.material as ShaderMaterial
+			shader_material.set_shader_parameter("age", FIRE_LIFETIME - patch.remaining)
 	if _fire.is_empty():
 		_fire_contacts.clear()
 		return
@@ -385,7 +419,6 @@ func _draw_rune_path() -> void:
 	_rune_bounds = _rune_bounds.grow(RUNE_WIDTH)
 	_link = VISUAL.new()
 	_link.name = "PrimordialLightning"
-	_link.kind = VISUAL.Kind.RUNE_LINK
 	_link.position = _runes[0].position
 	var projected: PackedVector2Array = RUNE_PATH.project(_rune_path, _height_query)
 	for point: Vector2 in projected:
@@ -457,16 +490,6 @@ func reset_runes() -> void:
 	_rune_notice = ""
 	_rune_contacts.clear()
 	_rune_previous.clear()
-
-
-func _ground_visual(kind: int, point: Vector2, height: float, lifetime: float, radius: float) -> VISUAL:
-	var visual: VISUAL = VISUAL.new()
-	visual.kind = kind
-	visual.lifetime = lifetime
-	visual.radius = radius
-	visual.position = (point - Vector2(0, height)).round()
-	add_child(visual)
-	return visual
 
 
 func _above_head(enemy: Node2D, gap: float) -> Vector2:

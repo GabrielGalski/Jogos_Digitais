@@ -13,8 +13,8 @@ extends Resource
 @export var open_world_initial_pack: int = 12
 @export var open_world_spawn_interval: float = 0.6
 @export var open_world_reinforcements: int = 2
-enum MinibossKind { BONE_BELL, CENTIPEDE }
-@export var miniboss_kind: MinibossKind = MinibossKind.CENTIPEDE
+enum MinibossKind { BONE_BELL, CENTIPEDE, RANDOM }
+@export var miniboss_kind: MinibossKind = MinibossKind.RANDOM
 @export_range(0.0, 1.0, 0.01) var miniboss_spawn_chance: float = 1.0
 @export_range(0.0, 12.0, 0.1) var miniboss_entry_delay: float = 2.8
 

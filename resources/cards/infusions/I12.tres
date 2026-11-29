@@ -6,7 +6,7 @@
 script = ExtResource("card")
 card_id = &"CARD_INF_012"
 display_name = "Meteoro de Dragão"
-description = "Após uma eliminação, um meteoro cai sobre um inimigo próximo escolhido ao acaso. O efeito tem recarga."
-rarity = 2
+description = "Após uma eliminação, uma chuva de meteoros cai sobre inimigos próximos e causa dano em área."
+rarity = 3
 effect = 11
-cooldown = 6.0
+cooldown = 4.5

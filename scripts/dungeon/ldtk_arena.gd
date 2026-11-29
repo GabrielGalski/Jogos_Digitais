@@ -40,6 +40,14 @@ const HORDE_PEDESTALS: Script = preload("res://scripts/dungeon/ldtk_horde_pedest
 const CARD_TRADERS: Script = preload("res://scripts/dungeon/ldtk_card_traders.gd")
 const OPEN_WORLD_PEDESTAL_SCALE: float = 1.5
 const FINAL_PORTAL: Script = preload("res://scripts/dungeon/final_portal.gd")
+const TRADING_MERCHANT: Script = preload("res://scripts/dungeon/trading_merchant.gd")
+const MERCHANT_TINTS: Dictionary[String, Color] = {
+	"MerchantTan": Color("#c7acdf"),
+	"MerchantTon": Color("#aebfdc"),
+	"MerchantTun": Color("#d1b6a3"),
+}
+const TIN: Script = preload("res://scripts/dungeon/tin_merchant.gd")
+const ENTITY_FIELDS: Script = preload("res://scripts/dungeon/ldtk_door_blocks.gd")
 const ELEMENTAL_BOSS_JOURNEY: Script = preload("res://scripts/bosses/elemental_golem/boss_journey.gd")
 const DRAGON_ENCOUNTER: Script = preload("res://scripts/bosses/dragon/dragon_encounter.gd")
 const ELEVATION: Script = preload("res://scripts/dungeon/ldtk_elevation.gd")
@@ -97,9 +105,29 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var key: InputEventKey = event as InputEventKey
 	if key == null or not key.pressed or key.echo:
 		return
+	if key.keycode == KEY_R or key.physical_keycode == KEY_R:
+		if open_card_collection():
+			get_viewport().set_input_as_handled()
+		return
 	if key.keycode in [KEY_ENTER, KEY_KP_ENTER] or key.physical_keycode in [KEY_ENTER, KEY_KP_ENTER]:
 		if open_card_table():
 			get_viewport().set_input_as_handled()
+
+
+func open_card_collection() -> bool:
+	if _travel_busy or not entry_complete or get_tree().paused:
+		return false
+	var player: Player = get_node_or_null("Nox") as Player
+	if player == null or player.dead or player.intro_locked:
+		return false
+	if get_tree().get_first_node_in_group(&"card_table_modal") != null:
+		return false
+	var driver: Node = player.get_node_or_null("GameplayKit/Manifestations")
+	if driver != null:
+		driver.call("suspend_trigger")
+	var collection_script: Script = load("res://scripts/cards/card_collection.gd") as Script
+	add_child(collection_script.new() as CanvasLayer)
+	return true
 
 
 func open_card_table() -> bool:
@@ -165,6 +193,7 @@ func _ready() -> void:
 		push_error("Nao foi possivel carregar a arena LDtk: " + map_path)
 		return
 	_build_floor_collisions()
+	_gameplay.call("fit_chamber_art", _chamber_art_clear)
 	_add_player_and_controls()
 	get_node("Vegetation").call("bind_player", get_node("Nox"))
 	_defeat = PLAYER_DEFEAT.new() as CanvasLayer
@@ -202,6 +231,7 @@ func _ready() -> void:
 		final_portal.name = "FinalPortal"
 		add_child(final_portal)
 		final_portal.call("configure", self, _level_layers, hordes.get("encounters"))
+		_build_merchants(pedestals.get("pedestals"), allowed_cells)
 	var ambient_enemies: Node2D = FLYING_EYE_ZONES.new() as Node2D
 	ambient_enemies.name = "FlyingEyeZones"
 	add_child(ambient_enemies)
@@ -227,6 +257,31 @@ func _ready() -> void:
 		_start_warp_effect(true)
 	else:
 		_fade_in()
+
+
+func _build_merchants(pedestals: Array, allowed_cells: Dictionary) -> void:
+	for layer: Dictionary in _level_layers:
+		if not bool(layer.get("visible", true)):
+			continue
+		var offset: Vector2 = Vector2(float(layer.get("__pxTotalOffsetX", 0)), float(layer.get("__pxTotalOffsetY", 0)))
+		for entity: Dictionary in layer.get("entityInstances", []):
+			var identifier: String = str(entity.get("__identifier", ""))
+			if identifier != "MerchantTin" and not MERCHANT_TINTS.has(identifier):
+				continue
+			if has_node(NodePath(identifier)) or not bool(ENTITY_FIELDS.fields(entity).get("Enabled", true)):
+				continue
+			var merchant: TIN
+			if identifier == "MerchantTin":
+				merchant = TIN.new()
+			else:
+				var trader: TRADING_MERCHANT = TRADING_MERCHANT.new()
+				trader.set_profile(StringName(identifier.trim_prefix("Merchant").to_lower()), MERCHANT_TINTS[identifier])
+				merchant = trader
+			var pixel: Array = entity["px"]
+			merchant.name = identifier
+			merchant.position = Vector2(float(pixel[0]), float(pixel[1])) + offset
+			add_child(merchant)
+			merchant.configure(get_node("Nox"), self, pedestals, allowed_cells, _terrain_and_warp_height(merchant.global_position))
 
 
 func _add_biome_enemies(allowed: Dictionary, hordes: Node2D, remains: Node2D) -> void:
@@ -690,6 +745,16 @@ func _combat_allowed_cells() -> Dictionary:
 	for cell: Vector2i in allowed.keys():
 		if bool(_gameplay.call("is_gap_cell", cell)): allowed.erase(cell)
 	return allowed
+
+
+func _chamber_art_clear(world_point: Vector2) -> bool:
+	if not is_ground_surface_point(world_point):
+		return false
+	var projected: Vector2 = world_point - Vector2(0, roundf(float(_terrain_and_warp_height(world_point))))
+	for layer_name: String in ["Borders", "Barriers", "Fences"]:
+		if bool(get_node(layer_name).call("covers_visual_point", projected)):
+			return false
+	return true
 
 
 func is_ground_surface_point(world_point: Vector2) -> bool:

@@ -10,6 +10,9 @@ const GHOST: Script = preload("res://scripts/enemies/spirit_ghost.gd")
 const HORDE_ENEMY: Script = preload("res://scripts/enemies/open_world_horde_enemy.gd")
 const CENTIPEDE: Script = preload("res://scripts/enemies/flying_centipede.gd")
 const BONE_BELL: Script = preload("res://scripts/enemies/bone_bell.gd")
+const GOLEM_ELITE: Script = preload("res://scripts/enemies/golem_elite.gd")
+const GOLEM_PEDESTAL: String = "room_2_river_south"
+const GHOST_TUTORIAL: String = "spirit_horde_1"
 const CONTACTS: Script = preload("res://scripts/combat/projectile_enemy_contacts.gd")
 const HORDE_CATALOG: Script = preload("res://scripts/enemies/open_world_horde_catalog.gd")
 const HORDE_SHOT: Script = preload("res://scripts/combat/projectiles/open_world_horde_shot.gd")
@@ -35,7 +38,8 @@ var player: Player = null
 var gameplay: Node2D = null
 var floor_query: Callable = Callable()
 var remains_system: Node2D = null
-var encounter_id: String = "spirit_horde_1"
+var encounter_id: String = GHOST_TUTORIAL
+const CONTROLS_BOX: PackedScene = preload("res://tools/dialogue system/dialogue_box.tscn")
 var activate_on_enter: bool = true
 var arena_radius: float = 0.0
 var arena_center: Vector2 = Vector2.ZERO
@@ -43,6 +47,7 @@ var arena_region: Dictionary = {}
 var arena_boundary: StaticBody2D = null
 var _height_query: Callable = Callable()
 var phase: Phase = Phase.WAITING
+var has_cleared_once: bool = false
 var defeated_count: int = 0
 var difficulty_stage: int = 0
 var actors: Array[Node2D] = []
@@ -73,6 +78,7 @@ var _previous_player: Vector2 = Vector2.ZERO
 var projectiles: Array[Node2D] = []
 var _projectiles_by_shooter: Dictionary[int, int] = {}
 var _sfx: SFX
+var _reward_round: int = 0
 
 
 func configure(config: Dictionary, area: Rect2, subject: Player, rules: Node2D, query: Callable, remains: Node2D = null, height_query: Callable = Callable()) -> void:
@@ -81,7 +87,7 @@ func configure(config: Dictionary, area: Rect2, subject: Player, rules: Node2D, 
 	gameplay = rules
 	floor_query = query
 	remains_system = remains
-	encounter_id = str(config.get("EncounterId", "spirit_horde_1"))
+	encounter_id = str(config.get("EncounterId", GHOST_TUTORIAL))
 	_mixed = HORDE_CATALOG.POOLS.has(encounter_id)
 	_has_pedestal = bool(config.get("HasPedestal", false))
 	if _mixed:
@@ -104,7 +110,9 @@ func configure(config: Dictionary, area: Rect2, subject: Player, rules: Node2D, 
 		arena_boundary = ARENA_BOUNDARY.new() as StaticBody2D
 		arena_boundary.name = "ArenaBoundary"
 		add_child(arena_boundary)
-		arena_boundary.call("configure", arena_center, arena_radius, player, _height_query, config.get("AllowedArenaCells", {}) as Dictionary)
+		var art_clear: Variant = gameplay.get("chamber_art_clear")
+		arena_boundary.call("configure", arena_center, arena_radius, player, _height_query,
+			config.get("AllowedArenaCells", {}) as Dictionary, art_clear if art_clear is Callable else Callable())
 		arena_region = arena_boundary.get("region") as Dictionary
 
 
@@ -118,10 +126,20 @@ func can_begin() -> bool:
 		and arena_boundary != null and bool(arena_boundary.call("has_point", to_local(player.global_position), 9.0))
 
 
+func is_ghost_tutorial() -> bool:
+	return encounter_id == GHOST_TUTORIAL
+
+
 func begin() -> void:
 	if not can_begin():
 		return
+	if is_ghost_tutorial() and not get_tree().has_meta(&"ghost_controls_seen"):
+		get_tree().set_meta(&"ghost_controls_seen", true)
+		_show_combat_controls()
+		return
 	phase = Phase.ACTIVE
+	_reward_round += 1
+	player.audio_horde = self
 	if _has_pedestal:
 		_sfx = SFX.new()
 		_sfx.name = "HordeAudio"
@@ -136,11 +154,60 @@ func begin() -> void:
 		arena_boundary.call("set_active", true)
 	gameplay.call("set_condition", entry_condition, false)
 	var chance: float = float(profile.get("miniboss_spawn_chance"))
-	_miniboss_pending = _has_pedestal and chance > 0.0 and (chance >= 1.0 or _random.randf() < chance)
+	_miniboss_pending = _has_pedestal and not is_ghost_tutorial() and (
+		encounter_id == GOLEM_PEDESTAL or (chance > 0.0 and (chance >= 1.0 or _random.randf() < chance))
+	)
 	_opening_remaining = int(profile.get("open_world_initial_pack" if _mixed else "initial_pack"))
 	_opening_delay = _spawn_interval()
 	_spawn_remaining = _spawn_interval()
 	started.emit()
+
+func _show_combat_controls() -> void:
+	var box: DialogueBox = CONTROLS_BOX.instantiate() as DialogueBox
+	box.process_mode = Node.PROCESS_MODE_ALWAYS
+	box.add_to_group(&"card_table_modal")
+	var sequence: DialogueSequence = DialogueSequence.new()
+	var line: DialogueLine = DialogueLine.new()
+	line.text = "[b]COMBATE[/b]\nWASD · Mover     Shift · Rolar\nMouse · Mirar     Clique esquerdo · Disparar\nClique direito · Aparar"
+	sequence.lines.append(line)
+	add_child(box)
+	box.dialogue_finished.connect(func(_id: StringName) -> void:
+		get_tree().paused = false
+		box.queue_free()
+		begin()
+	, CONNECT_ONE_SHOT)
+	get_tree().paused = true
+	box.start_dialogue(sequence)
+	box.reveal_current_line()
+
+func restore_completion(cooling_down: bool) -> void:
+	has_cleared_once = true
+	gameplay.call("set_condition", clear_condition, true)
+	if cooling_down:
+		phase = Phase.CLEARED
+		defeated_count = kill_target
+
+
+func rearm() -> void:
+	if phase != Phase.CLEARED:
+		return
+	if is_instance_valid(_sfx):
+		_sfx.queue_free()
+		_sfx = null
+	defeated_count = 0
+	difficulty_stage = 0
+	completion_reason = &""
+	_elapsed = 0.0
+	_first_mob_at = -1.0
+	_next_miniboss_check = 0.0
+	_routing_remaining = 0.0
+	_spawn_sequence = 0
+	_buckets.clear()
+	_waypoints.clear()
+	_route_deadlines.clear()
+	_previous_player = to_local(player.global_position)
+	phase = Phase.WAITING
+	progress_changed.emit(0, kill_target)
 
 
 func _init_ground_navigation() -> void:
@@ -267,13 +334,29 @@ func _try_miniboss_entry() -> bool:
 
 func _spawn_miniboss(subject: Vector2, outside: Vector2) -> void:
 	_miniboss_pending = false
+	if encounter_id == GOLEM_PEDESTAL and _has_pedestal:
+		var golem: GOLEM_ELITE = GOLEM_ELITE.new()
+		golem.name = "GolemElite"
+		golem.player = player
+		golem.horde_members = actors
+		golem.navigation = ground_navigation
+		golem.height_query = _height_query
+		golem.floor_query = floor_query
+		golem.position = _golem_entry_position(outside)
+		miniboss = golem
+		miniboss.connect(&"defeated", _on_miniboss_defeated)
+		add_child(miniboss)
+		return
 	var view: Rect2 = viewport_bounds().grow(18.0)
 	var border_x: float = view.end.x if outside.x > 0.0 else view.position.x
 	var border_y: float = view.end.y if outside.y > 0.0 else view.position.y
 	var distance_x: float = (border_x - subject.x) / outside.x if absf(outside.x) > 0.001 else INF
 	var distance_y: float = (border_y - subject.y) / outside.y if absf(outside.y) > 0.001 else INF
 	var distance: float = maxf(145.0, minf(distance_x, distance_y))
-	if int(profile.get("miniboss_kind")) == PROFILE.MinibossKind.CENTIPEDE:
+	var kind: int = int(profile.get("miniboss_kind"))
+	if kind == PROFILE.MinibossKind.RANDOM:
+		kind = _random.randi_range(PROFILE.MinibossKind.BONE_BELL, PROFILE.MinibossKind.CENTIPEDE) if _mixed else PROFILE.MinibossKind.CENTIPEDE
+	if kind == PROFILE.MinibossKind.CENTIPEDE:
 		var centipede: CENTIPEDE = CENTIPEDE.new()
 		centipede.name = "FlyingCentipede"
 		centipede.player = player
@@ -293,6 +376,20 @@ func _spawn_miniboss(subject: Vector2, outside: Vector2) -> void:
 		miniboss = bell
 	miniboss.connect(&"defeated", _on_miniboss_defeated)
 	add_child(miniboss)
+
+
+func _golem_entry_position(outside: Vector2) -> Vector2:
+	var subject: Vector2 = to_local(player.global_position)
+	if ground_navigation != null:
+		for distance: float in [145.0, 115.0, 85.0, 60.0]:
+			for turn: float in [0.0, 0.42, -0.42, 0.84, -0.84, 1.50, -1.50, PI]:
+				var candidate: Vector2 = ground_navigation.center(ground_navigation.cell(subject + outside.rotated(turn) * distance))
+				if ground_navigation.can_enter(candidate, subject):
+					return candidate
+		for actor: Node2D in actors:
+			if is_instance_valid(actor) and ground_navigation.can_enter(actor.position, subject):
+				return actor.position
+	return ground_navigation.center(ground_navigation.goal) if ground_navigation != null and ground_navigation.cells.has(ground_navigation.goal) else subject
 
 
 func _on_miniboss_defeated() -> void:
@@ -593,6 +690,8 @@ func _check_completion() -> bool:
 			completion_reason = &"time"
 	if completion_reason.is_empty() or _miniboss_pending or is_instance_valid(miniboss):
 		return false
+	if not is_ghost_tutorial():
+		get_node("/root/BoosterRewards").call("award_fight", self, _reward_round)
 	_complete()
 	return true
 
@@ -618,6 +717,7 @@ func skip_to_completion() -> void:
 
 func _complete() -> void:
 	phase = Phase.CLEARED
+	has_cleared_once = true
 	# Dismiss remaining spirits without counting them as kills or spawning replacements.
 	for survivor: Node2D in actors.duplicate():
 		survivor.call("dismiss")
@@ -628,6 +728,8 @@ func _complete() -> void:
 
 
 func _release_arena() -> void:
+	if player.audio_horde == self:
+		player.audio_horde = null
 	_miniboss_pending = false
 	if is_instance_valid(miniboss):
 		miniboss.call(&"dismiss")

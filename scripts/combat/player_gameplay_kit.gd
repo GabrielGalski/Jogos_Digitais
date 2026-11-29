@@ -9,6 +9,9 @@ const PARRY: Script = preload("res://scripts/combat/player_parry.gd")
 const TUTORIAL_M01: ManifestationCard = preload("res://resources/cards/preview/M01.tres")
 const MANIFESTATIONS: Script = preload("res://scripts/combat/manifestations/manifestation_controller.gd")
 const CARD_EFFECTS: Script = preload("res://scripts/cards/card_effect_controller.gd")
+const NOX_AUDIO: Script = preload("res://scripts/audio/nox_audio.gd")
+const DAMAGE_DISPLAY: Script = preload("res://scripts/visual/enemy_damage_display.gd")
+const COIN_HUD: Script = preload("res://scripts/ui/coin_hud.gd")
 
 var world_bounds: Rect2 = Rect2()
 var gameplay: Node2D = null
@@ -20,6 +23,7 @@ var projectiles: Node2D = null
 var _aim_layer: CanvasLayer = null
 var _parry: Node2D = null
 var _camera_rig: Node = null
+var _damage_display: DAMAGE_DISPLAY
 @onready var player: Player = get_parent() as Player
 
 
@@ -44,6 +48,13 @@ func _ready() -> void:
 	effects.explosion_visuals_enabled = false
 	effects.camera_feedback_enabled = false
 	add_child(effects)
+	_damage_display = DAMAGE_DISPLAY.new()
+	_damage_display.name = "EnemyDamageDisplay"
+	add_child(_damage_display)
+	_damage_display.bind(effects)
+	var wallet_hud: CanvasLayer = COIN_HUD.new()
+	wallet_hud.name = "CoinHUD"
+	add_child(wallet_hud)
 	projectiles = Node2D.new()
 	projectiles.name = "PlayerProjectiles"
 	player.get_parent().add_child(projectiles)
@@ -55,6 +66,13 @@ func _ready() -> void:
 	shooter.set("projectile_obstacle_mask", 1)
 	var loadout: CardLoadout = (shooter.get("initial_loadout") as CardLoadout).duplicate(true) as CardLoadout
 	loadout.manifestation = TUTORIAL_M01
+	var rewards: Node = get_node("/root/BoosterRewards")
+	if not bool(rewards.call("owns", loadout.manifestation)):
+		loadout.manifestation = null
+	if not bool(rewards.call("owns", loadout.infusion)):
+		loadout.infusion = null
+	if not bool(rewards.call("owns", loadout.mutation)):
+		loadout.mutation = null
 	shooter.call("equip_cards", loadout)
 	shooter.call("set_combat_enabled", combat_enabled)
 	_aim_layer = CanvasLayer.new()
@@ -63,6 +81,7 @@ func _ready() -> void:
 	_aim_layer.process_mode = Node.PROCESS_MODE_ALWAYS
 	reticle = RETICLE.new() as Sprite2D
 	reticle.name = "Crosshair"
+	reticle.add_to_group(&"gameplay_aim_reticle")
 	reticle.call("set_tint", Color.WHITE)
 	_aim_layer.add_child(reticle)
 	player.get_parent().add_child(_aim_layer)
@@ -70,6 +89,10 @@ func _ready() -> void:
 	manifestations.name = "Manifestations"
 	add_child(manifestations)
 	manifestations.call("configure", player, shooter, projectiles, reticle)
+	var nox_audio: Node = NOX_AUDIO.new()
+	nox_audio.name = "NoxAudio"
+	add_child(nox_audio)
+	nox_audio.call("configure", player, manifestations)
 	var card_effects: CARD_EFFECTS = CARD_EFFECTS.new()
 	card_effects.name = "CardEffects"
 	card_effects.player = player
@@ -106,6 +129,7 @@ func bind_effects(shared_effects: CombatEffects) -> void:
 		effects.queue_free()
 		effects = shared_effects
 		shooter.set("effects", effects)
+		_damage_display.bind(effects)
 		_camera_rig.call("bind_effects", effects)
 
 

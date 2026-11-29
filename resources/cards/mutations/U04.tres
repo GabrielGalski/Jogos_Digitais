@@ -6,6 +6,6 @@
 script = ExtResource("1")
 card_id = &"CARD_MUT_004"
 display_name = "Mandrágora de Bolso"
-description = "F faz a mandrágora surgir sobre Nox e afastar inimigos."
+description = "Pressione F para repelir e atordoar os inimigos próximos com o grito da mandrágora."
 effect = 3
-cooldown = 4
+cooldown = 2.5

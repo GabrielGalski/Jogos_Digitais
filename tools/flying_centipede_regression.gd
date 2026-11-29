@@ -127,6 +127,9 @@ func _run() -> void:
 	for index: int in range(totems.size()):
 		var totem: Node2D = totems[index] as Node2D
 		var encounter: HORDE = totem.get("encounter") as HORDE
+		if encounter.encounter_id == HORDE.GOLEM_PEDESTAL:
+			continue
+		encounter.profile.set("miniboss_kind", HORDE.PROFILE.MinibossKind.CENTIPEDE)
 		place(player, totem.global_position + Vector2(20.0, 0.0))
 		player.heal_full()
 		player.contact_invulnerability = 1000.0

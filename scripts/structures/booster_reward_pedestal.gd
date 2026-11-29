@@ -1,8 +1,6 @@
 extends Node2D
 ## Shared stone opener and pack viewer for encounter rewards.
 
-signal reward_claimed
-
 const VIEWER: PackedScene = preload("res://scenes/cards/booster_viewer.tscn")
 const WORLD_BODY_WIDTH: float = 39.375
 
@@ -30,9 +28,9 @@ func _bind_player(subject: Player) -> void:
 	_opener.call("bind_player", player)
 
 
-func _set_reward_available(available: bool) -> void:
+func _set_reward_available(available: bool, keyboard: bool = true) -> void:
 	_opener.set("interaction_enabled", available)
-	_opener.set("action_prompt_enabled", available)
+	_opener.set("action_prompt_enabled", available and keyboard)
 
 
 func _show_reward() -> void:
@@ -64,11 +62,14 @@ func _show_reward() -> void:
 func _claim_reward(cards: Array[CardDefinition]) -> void:
 	if _reward_volume == 0:
 		return
-	get_node("/root/BoosterRewards").call("grant", cards)
 	_reward_volume = 0
 	_reward_cards.clear()
 	_set_reward_available(false)
-	reward_claimed.emit()
+	_grant_reward(cards)
+
+
+func _grant_reward(cards: Array[CardDefinition]) -> void:
+	get_node("/root/BoosterRewards").call("grant", cards)
 
 
 func _restore_pause() -> void:

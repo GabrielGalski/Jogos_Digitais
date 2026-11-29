@@ -1,17 +1,35 @@
 [gd_resource type="Resource" script_class="DialogueSequence" format=3]
 
 [ext_resource type="Script" path="res://tools/dialogue system/dialogue_sequence.gd" id="1_sequence"]
-[ext_resource type="Script" path="res://tools/dialogue system/dialogue_choice.gd" id="2_1v56d"]
 [ext_resource type="Script" path="res://tools/dialogue system/dialogue_line.gd" id="2_line"]
-[ext_resource type="Resource" path="res://resources/dialogue/speakers/asterion.tres" id="3_1v56d"]
+[ext_resource type="Resource" path="res://resources/dialogue/speakers/asterion.tres" id="3_asterion"]
+[ext_resource type="Script" path="res://tools/dialogue system/dialogue_speaker.gd" id="4_speaker"]
 
-[sub_resource type="Resource" id="Challenge"]
+[sub_resource type="Resource" id="Speaker_nox"]
+script = ExtResource("4_speaker")
+display_name = "NOX"
+
+[sub_resource type="Resource" id="Line_1"]
 script = ExtResource("2_line")
-speaker = ExtResource("3_1v56d")
-text = "... Quer saber? [shake rate=14 level=3]Eu mesmo cuido disso.[/shake]"
-next_line_index = -2
+speaker = SubResource("Speaker_nox")
+text = "[wave amp=12 freq=4]⟐[/wave]"
+
+[sub_resource type="Resource" id="Line_2"]
+script = ExtResource("2_line")
+speaker = ExtResource("3_asterion")
+text = "Eu vi você vencer a horda. Eu podia ter ajudado. E as cartas continuam comigo."
+
+[sub_resource type="Resource" id="Line_3"]
+script = ExtResource("2_line")
+speaker = SubResource("Speaker_nox")
+text = "[wave amp=12 freq=4]◍∿⟐⋏⊙⌁◊◎⋮○⧜[/wave]"
+
+[sub_resource type="Resource" id="Line_4"]
+script = ExtResource("2_line")
+speaker = ExtResource("3_asterion")
+text = "“Pena.” Pois é. Agora venha buscar."
 
 [resource]
 script = ExtResource("1_sequence")
 sequence_id = &"asterion_personal_challenge"
-lines = Array[ExtResource("2_line")]([SubResource("Challenge")])
+lines = Array[ExtResource("2_line")]([SubResource("Line_1"), SubResource("Line_2"), SubResource("Line_3"), SubResource("Line_4")])

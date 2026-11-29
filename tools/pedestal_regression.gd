@@ -63,6 +63,8 @@ func _run() -> void:
 	await wait_entry(arena)
 	var player: Player = arena.get_node("Nox") as Player
 	var horde: Node2D = (arena.get_node("SpiritHordes").get("encounters") as Array)[0] as Node2D
+	(horde.get("profile") as Resource).set("miniboss_spawn_chance", 1.0)
+	var rewards: Node = root.get_node("BoosterRewards")
 	var pedestals: Array = arena.get_node("HordePedestals").get("pedestals") as Array
 	check(pedestals.size() == 1, "Room_1 contains one authored pedestal")
 	if pedestals.is_empty():
@@ -97,7 +99,13 @@ func _run() -> void:
 	key(KEY_E, true)
 	await ticks(2)
 	key(KEY_E, false)
+	check(paused and int(horde.get("phase")) == 0, "The tutorial explains combat before the horde")
+	key(KEY_E, true)
+	await ticks(2)
+	key(KEY_E, false)
+	await ticks(45)
 	check(int(horde.get("phase")) == 1 and not (horde.get("actors") as Array).is_empty(), "Fresh E starts the existing spirit encounter")
+	check(not bool(horde.get("_miniboss_pending")) and not is_instance_valid(horde.get("miniboss")), "Ghosts never get an elite even at 100% shared chance")
 	check(warning.visible and not action.visible, "Combat warning replaces the prompt")
 	var entry_cells: Array = (arena.get_node("Gameplay/DoorBlocks").get("_named_regions") as Dictionary).get("spirit_entry", []) as Array
 	check(not entry_cells.is_empty(), "Authored tutorial entry has door cells")
@@ -113,7 +121,9 @@ func _run() -> void:
 		ghost.call("take_damage", 1000.0)
 	check(int(horde.get("phase")) == 2 and not warning.visible, "Final kill turns off the warning")
 	await ticks(85)
-	check(str(opener.get("state")) == "opened" and (opener.get_node("Visuals/Cards/Center") as Sprite2D).visible, "Tutorial victory reveals the card on approach")
+	check(str(opener.get("state")) == "closed" and not (opener.get_node("Visuals/Cards/Center") as Sprite2D).visible, "The tutorial keeps its basic appearance")
+	check((rewards.call("pending_pedestal_packs", "spirit_horde_1") as Array).is_empty() and not bool(opener.get("interaction_enabled")), "The tutorial grants no booster")
+	check(int(rewards.call("balance")) == 0 and not (rewards.get("_wallet") as Dictionary).has("victories"), "The tutorial does not roll a coin reward")
 	check(not bool(arena.get_node("Gameplay").call("is_door_cell_locked", Vector2i(52, 43))), "Completed horde opens the exit")
 	key(KEY_E, true)
 	await ticks(2)
@@ -151,5 +161,35 @@ func _run() -> void:
 		check((fresh.get_node("Mox") as Player).floor_height == 0.0, "Asterion arrival warp stays flat")
 		fresh.queue_free()
 	await ticks(3)
+	await _check_open_world_rewards(rewards)
 	print("PEDESTAL_REGRESSION ", "PASS" if failures.is_empty() else "FAIL", " | failures=", failures.size())
 	quit(0 if failures.is_empty() else 1)
+
+
+func _check_open_world_rewards(rewards: Node) -> void:
+	var world: Node2D = (load(SceneJumper.WORLD_SCENE) as PackedScene).instantiate() as Node2D
+	world.set("warp_entry_cutscene_enabled", false)
+	root.add_child(world)
+	current_scene = world
+	await wait_entry(world)
+	var player: Player = world.get_node("Nox") as Player
+	var pedestals: Array = world.get_node("HordePedestals").get("pedestals") as Array
+	check(pedestals.size() == 6, "Checks all six open-world pedestals")
+	for pedestal: Node2D in pedestals:
+		var encounter: Node2D = pedestal.get("encounter")
+		var id: String = str(encounter.get("encounter_id"))
+		var is_golem: bool = id == "room_2_river_south"
+		(encounter.get("profile") as Resource).set("miniboss_spawn_chance", 0.0 if is_golem else 1.0)
+		place(player, pedestal.global_position + Vector2(40, 12))
+		await ticks(2)
+		encounter.call("begin")
+		check(int(encounter.get("phase")) == 1 and bool(encounter.get("_miniboss_pending")), id + " continues to schedule its elite")
+		encounter.set("_miniboss_pending", false)
+		encounter.set("defeated_count", encounter.get("kill_target"))
+		check(bool(encounter.call("_check_completion")), id + " completes the horde")
+		check((rewards.call("pending_pedestal_packs", id) as Array).size() == 1, id + " still awards a booster")
+		check(int(rewards.call("pedestal_respawn_at_msec", id)) > Time.get_ticks_msec(), id + " still starts its cooldown")
+	var victories: Dictionary = (rewards.get("_wallet") as Dictionary).get("victories", {})
+	check(victories.size() == pedestals.size(), "All world pedestals still roll coins")
+	world.queue_free()
+	await ticks(2)

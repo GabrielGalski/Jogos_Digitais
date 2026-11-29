@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1")
 effect = 3
-cooldown = 3.0
+cooldown = 2.0
 card_id = &"CARD_INF_004"
 display_name = "Ovo de Slaad"
 description = "Carrega um disparo que faz um inimigo comum lutar ao seu lado. O hospedeiro morre ao fim do efeito."

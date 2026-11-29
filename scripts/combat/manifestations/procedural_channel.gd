@@ -115,7 +115,7 @@ func set_element(phase: int) -> void:
 	if phase == _element_phase:
 		return
 	_element_phase = phase
-	var colors: Array[Color] = [Color("#fa412d"), Color("#67e649"), Color("#ffdc45")]
+	var colors: Array[Color] = [Color("#fa412d"), Color("#67e649"), Color("#8affde")]
 	element_color = Color.WHITE if phase < 0 else colors[phase]
 	if model.family == ProceduralManifestationModel.Family.STREAM:
 		var ramp: Gradient = _flame_color_ramp()

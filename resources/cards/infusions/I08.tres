@@ -9,4 +9,4 @@ display_name = "Núcleo de Gelo"
 description = "Espinhos congelam inimigos próximos, deixando-os mais vulneráveis a dano."
 rarity = 2
 effect = 7
-cooldown = 7.0
+cooldown = 3.8

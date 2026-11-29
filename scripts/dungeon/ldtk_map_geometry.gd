@@ -2,6 +2,8 @@ extends RefCounted
 ## Physical footprints and coherent depth groups for the authored LDtk palette.
 
 const FEET_OFFSET: float = 8.0
+const CONTACTS: Script = preload("res://scripts/combat/projectile_enemy_contacts.gd")
+const VEGETATION: Script = preload("res://scripts/dungeon/ldtk_vegetation.gd")
 var _units: Dictionary = {}
 var _images: Dictionary = {}
 var _textures: Dictionary = {}
@@ -10,6 +12,7 @@ var _root: Node2D
 var _arena: Node2D
 var _definitions: Dictionary = {}
 var _terrain_height: Callable = Callable()
+var _prop_shapes: Dictionary[Vector2, CapsuleShape2D] = {}
 
 
 func build(arena: Node2D, layers: Array, definitions: Dictionary, floor_cells: Dictionary, texture_source: RefCounted = null, terrain_height: Callable = Callable()) -> void:
@@ -65,7 +68,20 @@ func _add_tile(tile: Dictionary, layer: Dictionary, source_id: int) -> void:
 	var origin: Vector2 = pixel
 	var bounds_pixel: Vector2 = pixel
 	var source_path: String = str(definition.get("relPath", ""))
+	var solid_prop: bool = source_path.ends_with("/stones.png") or source_path.ends_with("/trees_base.png")
 	var semantic_source: Vector2i = source
+	var decoration_stamp: Rect2i = _decoration_stamp(source_path, source)
+	if decoration_stamp.has_area():
+		var stamp_offset: Vector2i = source - decoration_stamp.position
+		var flip: int = int(tile.get("f", 0))
+		if (flip & 1) != 0:
+			stamp_offset.x = decoration_stamp.size.x - grid - stamp_offset.x
+			used.position.x = grid - used.end.x
+		if (flip & 2) != 0:
+			stamp_offset.y = decoration_stamp.size.y - grid - stamp_offset.y
+			used.position.y = grid - used.end.y
+		origin -= Vector2(stamp_offset)
+		kind = "scenery"
 	if source_path.ends_with("wall/wall_tileset.png") and grid == 8:
 		# The editor can cut an existing 16px wall tile into four 8px pieces.
 		# Keep its original depth group and physical footprint; only its draw
@@ -119,15 +135,27 @@ func _add_tile(tile: Dictionary, layer: Dictionary, source_id: int) -> void:
 	# Back walls must not cover authored props with a lower Y baseline.
 	# Props retain the player's depth band, so walking behind/front still works.
 	var depth_band: int = 1 if str(layer.get("__identifier", "")) == "WallsBack" else 2
+	if kind == "scenery":
+		depth_band = 2 if solid_prop else 0
 	var key: String = "%s:%s:%s" % [depth_band, kind, origin]
+	if kind == "scenery":
+		key += ":" + str(source_id)
 	if not _units.has(key):
 		var node: Node2D = Node2D.new()
 		node.z_index = depth_band
 		node.name = kind + "_" + str(_units.size())
 		_arena.add_child(node)
 		node.add_to_group("ldtk_map_volumes")
-		_units[key] = {"node": node, "kind": kind, "origin": origin, "bounds": Rect2(bounds_pixel + Vector2(used.position), Vector2(used.size))}
+		_units[key] = {"node": node, "kind": kind, "origin": origin, "bounds": Rect2(bounds_pixel + Vector2(used.position), Vector2(used.size)),
+			"solid_prop": solid_prop,
+			"support_y": origin.y + decoration_stamp.size.y - (decoration_stamp.size.y / 3.0),
+			"support_painted": false, "painted": []}
 	var unit: Dictionary = _units[key]
+	# A piece from the top of a larger stamp can be used as decoration by itself.
+	var support_y: float = unit.support_y
+	unit.support_painted = bool(unit.support_painted) or bounds_pixel.y + float(used.end.y) > support_y
+	if bool(unit.solid_prop):
+		(unit.painted as Array).append(Rect2(pixel, Vector2(grid, grid)))
 	var bounds: Rect2 = unit.bounds
 	unit.bounds = bounds.merge(Rect2(bounds_pixel + Vector2(used.position), Vector2(used.size)))
 	var sprite: Sprite2D = Sprite2D.new()
@@ -140,6 +168,18 @@ func _add_tile(tile: Dictionary, layer: Dictionary, source_id: int) -> void:
 	sprite.flip_h = (int(tile.get("f", 0)) & 1) != 0
 	sprite.flip_v = (int(tile.get("f", 0)) & 2) != 0
 	(unit.node as Node2D).add_child(sprite)
+
+
+func _decoration_stamp(path: String, source: Vector2i) -> Rect2i:
+	if path.ends_with("/trees_base.png"):
+		return Rect2i(0 if source.x < 48 else 48, 0, 48, 48)
+	if path.ends_with("/columns.png"):
+		return Rect2i(0, 0, 64, 64) if source.x < 64 else Rect2i(64, 0, 48, 64)
+	if path.ends_with("/stones.png"):
+		if source.x >= 64:
+			return Rect2i(64, source.y - source.y % 16, 32, 16)
+		return Rect2i(source - Vector2i(source.x % 32, source.y % 32), Vector2i(32, 32))
+	return Rect2i()
 
 
 func _finish_unit(unit: Dictionary) -> void:
@@ -170,15 +210,28 @@ func _finish_unit(unit: Dictionary) -> void:
 		# Junctions carry a lateral support across the projected face.
 		# Continuous LE/LD tiles and floor containment close the outer sides.
 	node.position = Vector2(0.0, baseline - FEET_OFFSET)
+	var elevation: float = roundf(float(_terrain_height.call(_arena.to_global(Vector2(bounds.get_center().x, baseline))))) if _terrain_height.is_valid() else 0.0
 	for child: Node in node.get_children():
 		(child as Node2D).position -= node.position
 		if _terrain_height.is_valid() and child is Sprite2D:
-			(child as Sprite2D).position.y -= roundf(float(_terrain_height.call(_arena.to_global(Vector2(bounds.get_center().x, baseline)))))
+			(child as Sprite2D).position.y -= elevation
 	node.set_meta("kind", kind)
 	node.set_meta("authored_origin", origin)
 	node.set_meta("footprint", footprint)
 	if footprint.has_area():
 		_add_body(node, footprint, "Footprint", false)
+	if bool(unit.solid_prop) and bool(unit.support_painted):
+		var base_width: float = maxf(2.0, roundf(bounds.size.x * 0.82))
+		var base_depth: float = maxf(2.0, roundf(bounds.size.y * 0.60))
+		var base: Rect2 = Rect2(roundf(bounds.get_center().x - base_width * 0.5), baseline - base_depth, base_width, base_depth)
+		var solid: StaticBody2D = VEGETATION.add_lower_body(node, base, unit.painted, _prop_shapes)
+		if solid != null:
+			solid.add_to_group(CONTACTS.MOVEMENT_ONLY)
+		var width: float = maxf(2.0, floorf(bounds.size.x * 0.64))
+		var top: float = bounds.position.y + floorf(bounds.size.y * 0.22)
+		var cover: Rect2 = Rect2(Vector2(floorf(bounds.get_center().x - width * 0.5), top - elevation),
+			Vector2(width, maxf(2.0, bounds.end.y - top - 1.0)))
+		_add_body(node, cover, "ProjectileCover", false, CONTACTS.SCENERY_LAYER)
 
 
 func _has_floor_near(point: Vector2) -> bool:
@@ -189,10 +242,10 @@ func _has_floor_near(point: Vector2) -> bool:
 	return false
 
 
-func _add_body(parent: Node2D, rect: Rect2, body_name: String, disabled: bool) -> void:
+func _add_body(parent: Node2D, rect: Rect2, body_name: String, disabled: bool, layer: int = 1) -> void:
 	var body: StaticBody2D = StaticBody2D.new()
 	body.name = body_name
-	body.collision_layer = 1
+	body.collision_layer = layer
 	body.collision_mask = 0
 	var shape: RectangleShape2D = RectangleShape2D.new()
 	shape.size = rect.size
@@ -202,6 +255,8 @@ func _add_body(parent: Node2D, rect: Rect2, body_name: String, disabled: bool) -
 	collider.position = rect.get_center() - parent.position
 	body.add_child(collider)
 	parent.add_child(body)
+	if layer == CONTACTS.SCENERY_LAYER:
+		body.add_to_group(CONTACTS.SCENERY_GROUP)
 
 
 func _build_intgrid(layer: Dictionary) -> void:

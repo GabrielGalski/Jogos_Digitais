@@ -12,7 +12,11 @@
 # Documentação ativa
 /docs/*
 !/docs/CARTAS.md
+!/docs/PLANO_FICHAS_E_MERCANTES.md
+!/docs/PLANO_BALANCEAMENTO_CARTAS.md
 !/docs/PLANO_SHOWCASE_CARTAS.md
+!/docs/PLANO_DECORACAO_MAPA.md
+!/docs/MAPEAMENTO_SFX_NOX_E_ARMAS.md
 !/docs/GDD.md
 !/docs/TDD.md
 !/docs/GUIA.md

@@ -7,5 +7,5 @@ script = ExtResource("card")
 card_id = &"CARD_MUT_013"
 display_name = "Ganância da Fera"
 description = "A cada 100 eliminações, ganhe um booster aleatório. Pressione B para abrir."
-rarity = 3
+rarity = 2
 effect = 12

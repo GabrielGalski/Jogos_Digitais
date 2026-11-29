@@ -154,6 +154,9 @@ func feature_elite(point: Vector2, duration: float, radius: float = ELITE_RANGE)
 	if is_instance_valid(listener) and listener.global_position.distance_to(point) < radius:
 		_elite_hold = maxf(_elite_hold, duration)
 		_duck_db = minf(_duck_db, -2.0)
+		var player: Player = listener as Player
+		if player != null:
+			player.elite_audio_featured.emit(duration)
 
 
 func _physics_process(delta: float) -> void:

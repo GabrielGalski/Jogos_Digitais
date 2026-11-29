@@ -48,7 +48,6 @@ func setup(owner_boss: Node2D, arena: Node2D, owner_player: Player, box: Dialogu
 	completion.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(completion)
 	completion.setup(self)
-	completion.lesson_dismissed.connect(_on_lesson_dismissed)
 
 func begin_dialogue() -> void:
 	if phase == Phase.RETURN:
@@ -65,7 +64,9 @@ func on_dialogue_finished(sequence_id: StringName) -> void:
 		reveal_time = 0.0
 		boss.enter_weapon_reveal()
 		weapon.reveal()
+		player.get_node("BoosterShooter").set("cutscene_aim_target", boss.actor.global_position)
 	elif phase == Phase.ARMED_DIALOGUE and sequence_id == armed_dialogue.sequence_id:
+		player.get_node("BoosterShooter").set("cutscene_aim_target", Vector2.INF)
 		phase = Phase.OPENING
 		boss.enter_horde_phase()
 		player.intro_locked = true
@@ -107,11 +108,6 @@ func _on_opening_arrived() -> void:
 	player.intro_locked = false
 	weapon.set_combat_enabled(true)
 	effects.camera_feedback_enabled = true
-	completion.show_controls_lesson()
-
-
-func _on_lesson_dismissed(_lesson_id: StringName) -> void:
-	pass
 
 func _on_horde_cleared() -> void:
 	if phase != Phase.HORDE:
@@ -131,7 +127,6 @@ func _on_boss_jump() -> void:
 func request_boss_skip() -> bool:
 	if phase >= Phase.BOSS:
 		return false
-	completion.call("_dismiss_elite_lesson")
 	get_tree().paused = false
 	skip_requested = true
 	return true
@@ -149,6 +144,7 @@ func skip_to_boss() -> void:
 	if phase >= Phase.BOSS:
 		return
 	phase = Phase.BOSS
+	player.get_node("BoosterShooter").set("cutscene_aim_target", Vector2.INF)
 	player.heal_full()
 	return_approach_started = true
 	horde.active = false

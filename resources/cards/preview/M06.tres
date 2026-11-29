@@ -7,10 +7,10 @@ script = ExtResource("1")
 card_id = &"M06"
 rarity = 2
 display_name = "Caçaluz"
-description = "Dispara um clarão perseguidor de curto alcance que se curva em direção ao inimigo visível mais próximo."
+description = "Dispara um clarão que se curva em direção ao inimigo visível mais próximo."
 damage = 4.0
-fire_interval = 0.28
+fire_interval = 0.2793017456
 projectile_speed = 265.0
-projectile_lifetime = 0.48
+projectile_lifetime = 0.96
 impact_impulse = 25.0
 

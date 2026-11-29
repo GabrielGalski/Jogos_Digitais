@@ -67,6 +67,7 @@ func run() -> void:
 	await test_enemy_reflections()
 	await test_spiral()
 	await test_infusions_and_mutations()
+	await test_balance()
 	test_pack()
 	print("DRAGON CARDS ", "PASS" if errors == 0 else "FAIL (%d)" % errors)
 	quit(0 if errors == 0 else 1)
@@ -188,10 +189,10 @@ func test_infusions_and_mutations() -> void:
 	equip(&"M01")
 	driver.call("select_infusion", InfusionCard.EMBER_HEAT)
 	var heated: Enemy = spawn(Vector2(45, 0))
-	for hit: int in range(4):
+	for hit: int in range(3):
 		var attack: CardAttack = runtime.create_attack()
 		attack.apply_primary_hit(heated, heated.position, Vector2.RIGHT, combat)
-	check(heated.health < 88.0, "Fourth hit adds heat damage")
+	check(heated.health < 91.0, "Third hit adds heat damage")
 	heated.queue_free()
 	await ticks(2)
 
@@ -203,21 +204,23 @@ func test_infusions_and_mutations() -> void:
 	combat.apply_hit(victim, 1000.0, Vector2.ZERO, 0.0)
 	combat.apply_hit(spawn(Vector2(60, 30)), 1000.0, Vector2.ZERO, 0.0)
 	check(int(rewards.call("pending_count")) == 1 and runtime.dragon_kills == 1, "One booster per 100 credited kills")
-	check(is_equal_approx(float(runtime.cooldowns.get(&"I12")), 6.0), "Meteor starts its six-second cooldown")
-	await ticks(38)
-	check(is_equal_approx(remaining_enemy.health, 88.0), "One allied meteor hits the remaining target")
+	check(is_equal_approx(float(runtime.cooldowns.get(&"I12")), 4.5), "Meteor starts its new cooldown")
+	await ticks(43)
+	check(is_equal_approx(remaining_enemy.health, 52.0), "Three allied meteors hit the remaining target")
 	var press: InputEventKey = InputEventKey.new()
 	press.physical_keycode = KEY_B
 	press.pressed = true
 	Input.parse_input_event(press)
 	await process_frame
-	var viewer: BoosterViewer = arena.get_node_or_null("DragonGreedPack/BoosterViewer") as BoosterViewer
+	var pending_layer: Node = arena.get_node_or_null("PendingPack")
+	var viewer: BoosterViewer = pending_layer.get_child(0) as BoosterViewer if pending_layer != null else null
 	check(viewer != null and paused, "B opens the queued booster")
 	if viewer != null:
 		var cards: Array[CardDefinition] = viewer.get("_reward")
 		viewer.booster_opened.emit(cards)
 		check(int(rewards.call("pending_count")) == 0 and int(rewards.call("count", cards[0].card_id)) > 0, "The opened pack grants its cards")
 		viewer.close_viewer()
+		await process_frame
 		await process_frame
 	check(not paused, "Closing the pack resumes gameplay")
 
@@ -228,24 +231,97 @@ func test_infusions_and_mutations() -> void:
 	boss.set_meta(&"is_boss", true)
 	check(player.try_dash(Vector2.RIGHT), "Nox can dash with Crimson Wings")
 	await ticks(23)
-	check(is_equal_approx(remaining_enemy.health, 96.0) and remaining_enemy.impulse > 0.0 and boss.health == 100.0, "Wind hurts and pushes a minor foe once and leaves the boss alone")
+	check(is_equal_approx(remaining_enemy.health, 95.0) and remaining_enemy.position.x > 65.0 and boss.health == 95.0 and boss.position == Vector2(45, 10),
+		"The wind explosion hits both foes once and pushes the minor foe")
+	remaining_enemy.queue_free()
+	boss.queue_free()
+	await ticks(2)
+
+
+func test_balance() -> void:
+	var service: Node = player.get_node("GameplayKit/CardEffects")
+	player.dash_remaining = 0.0
+	var target: Enemy = spawn(Vector2(40, 0))
+	driver.call("select_mutation", MutationCard.TWILIGHT_MANTLE)
+	check(service.call("activate_mutation"), "F arms the mantle")
+	player.health = 45.0
+	player.receive_fall_damage()
+	check(is_equal_approx(player.health, 35.0), "Fall damage leaves the armed mantle available")
+	player.contact_invulnerability = 0.0
+	player.receive_contact_damage(6, Vector2.LEFT, 40.0, target)
+	check(player.health == 35.0 and player.knockback_velocity.is_zero_approx(), "The mantle blocks all contact damage and knockback")
+	check(float(runtime.cooldowns.get(&"U09", 0.0)) > 0.0 and not bool(service.call("activate_mutation")), "The spent mantle begins recharging")
+	player.contact_invulnerability = 0.0
+	player.receive_projectile_damage(6, target)
+	check(player.health == 29.0, "The next projectile hits after the mantle is spent")
+	driver.call("select_mutation", 3)
+	check(service.call("activate_mutation"), "F triggers Mandrake")
+	check(target.position.x >= 69.0 and target.is_in_group(&"immobilized_enemies"), "Mandrake quickly displaces and stuns a nearby foe")
+	await ticks(33)
+	check(not target.is_in_group(&"immobilized_enemies"), "Mandrake releases the foe after half a second")
+	driver.call("select_mutation", -1)
+	for code: StringName in [&"M06", &"M04", &"M08"]:
+		var model: ProceduralManifestationModel = equip(code)
+		driver.call("select_infusion", -1)
+		driver.call("select_infusion", 4)
+		runtime.cooldowns.erase(&"I05")
+		player.health = 29.0
+		for phase: int in range(3):
+			var attack: CardAttack = runtime.create_attack()
+			check(attack.element == phase and is_equal_approx(attack.fire_interval, model.card.fire_interval / 1.25), "%s cycles Quimera at the boosted rate" % code)
+			attack.apply_primary_hit(target, target.position, Vector2.RIGHT, combat)
+		check(is_equal_approx(player.health, 31.4), "%s restores health on the healing phase" % code)
+	var seeking: ProceduralManifestationModel = equip(&"M06")
+	check(is_equal_approx(seeking.card.projectile_lifetime, 0.96) and is_equal_approx(seeking.homing_range, 250.0)
+		and is_equal_approx(seeking.card.fire_interval, 0.28 / 1.0025), "Caçaluz doubles its range and gains 0.25 percent firing cadence")
+	target.queue_free()
+	driver.call("select_infusion", -1)
+	driver.call("select_mutation", MutationCard.HERO_SWORD)
+	var near: Enemy = spawn(Vector2(140, 0))
+	near.health = 6.0
+	var next: Enemy = spawn(Vector2(195, 0))
+	await ticks(100)
+	check(not near.is_alive() and next.health < 100.0, "The sword defeats the first distant target and continues to a second")
+	near.queue_free()
+	next.queue_free()
+	driver.call("select_mutation", -1)
+	var distant: Enemy = spawn(Vector2(215, 24))
+	await ticks(2)
+	var shots: Node2D = driver.get("projectiles")
+	var sprites: ProceduralWeaponSpriteFactory = driver.get("sprites")
+	FACTORY.projectile(seeking, runtime.create_attack(), shots, Vector2.ZERO, Vector2.RIGHT, combat, player, sprites)
+	await ticks(58)
+	check(distant.health < 100.0, "Caçaluz turns and hits beyond its former range")
+	distant.queue_free()
 
 
 func test_pack() -> void:
+	var distribution: Dictionary[int, int] = {}
+	for card: CardDefinition in CATALOG.implemented_cards():
+		distribution[card.rarity] = distribution.get(card.rarity, 0) + 1
+	check(distribution == {0: 16, 2: 13, 3: 7}, "The 36 cards retain the expected rarity distribution")
+	for volume: int in range(1, CATALOG.PACK_CODES.size() + 1):
+		for repeat: int in range(200):
+			var draw: Array[CardDefinition] = CATALOG.draw_pack(volume)
+			check(draw.size() == 3 and draw[0].rarity == 0 and draw[1].rarity != 3 and draw.all(
+				func(card: CardDefinition) -> bool: return CATALOG.alias(card) in CATALOG.PACK_CODES[volume - 1]
+			), "Booster draws only from its set with any legendary last")
 	var progress: Node = root.get_node("DragonProgress")
 	progress.call("record_defeat")
 	progress.call("record_defeat")
 	var pack: Dictionary = progress.call("pending_reward")
-	check(int(pack.volume) == CATALOG.DRAGON_PACK and pack.cards.size() == 3, "A Dragon defeat queues one dedicated pack")
-	for card: CardDefinition in pack.cards:
+	var cards: Array[CardDefinition] = CATALOG.restore_pack(int(pack.volume), pack.codes)
+	check(int(pack.volume) == CATALOG.DRAGON_PACK and cards.size() == 3
+		and (rewards.call("pending_pedestal_packs", "dragon") as Array).size() == 1, "A Dragon defeat queues one dedicated pack")
+	for card: CardDefinition in cards:
 		check(CATALOG.alias(card) in CATALOG.PACK_CODES[CATALOG.DRAGON_PACK - 1], "Dragon pack draws from its set")
 	var viewer: BoosterViewer = VIEWER.instantiate()
 	arena.add_child(viewer)
-	viewer.open_pack(int(pack.volume), pack.cards)
+	viewer.open_pack(int(pack.volume), cards)
 	check((viewer.get("_pack") as Texture2D).resource_path.ends_with("sets/dragon/base.png"), "Dragon booster uses its own artwork")
 	viewer.close_viewer()
 	viewer.queue_free()
-	progress.call("claim_reward")
+	progress.call("claim_reward", cards)
 	check((progress.call("pending_reward") as Dictionary).is_empty(), "Claiming the pack leaves no duplicate entitled reward")
 
 

@@ -1,61 +1,50 @@
 [gd_resource type="Resource" script_class="DialogueSequence" format=3]
 
 [ext_resource type="Script" path="res://tools/dialogue system/dialogue_sequence.gd" id="1_sequence"]
-[ext_resource type="Script" path="res://tools/dialogue system/dialogue_choice.gd" id="2_fq0xg"]
 [ext_resource type="Script" path="res://tools/dialogue system/dialogue_line.gd" id="2_line"]
-[ext_resource type="Resource" path="res://resources/dialogue/speakers/asterion.tres" id="3_8d4k8"]
-[ext_resource type="Script" path="res://tools/dialogue system/dialogue_speaker.gd" id="3_speaker"]
-
-[sub_resource type="Resource" id="Line_01"]
-script = ExtResource("2_line")
-speaker = ExtResource("3_8d4k8")
-text = "Ei. Essa escada termina nos meus domínios. Você se perdeu ou tem algum problema?"
+[ext_resource type="Resource" path="res://resources/dialogue/speakers/asterion.tres" id="3_asterion"]
+[ext_resource type="Script" path="res://tools/dialogue system/dialogue_speaker.gd" id="4_speaker"]
 
 [sub_resource type="Resource" id="Speaker_nox"]
-script = ExtResource("3_speaker")
+script = ExtResource("4_speaker")
 display_name = "NOX"
-name_color = Color(0.960784, 0.85098, 0.462745, 1)
 
-[sub_resource type="Resource" id="Line_02"]
+[sub_resource type="Resource" id="Line_1"]
+script = ExtResource("2_line")
+speaker = ExtResource("3_asterion")
+text = "Quem é você?"
+
+[sub_resource type="Resource" id="Line_2"]
 script = ExtResource("2_line")
 speaker = SubResource("Speaker_nox")
-text = "[wave amp=12 freq=4]⌁◌⋏◊∿ ∿⊙⋮⌁ ○ ◌ ◍ ◎ ∿⊙⧜ ⧝ ⋮⌁[/wave]"
-characters_per_second = 50.0
+text = "[wave amp=12 freq=4]⌁◌⋏◊∿⊙⋮⟐○◍◎⧜⧝[/wave]"
 
-[sub_resource type="Resource" id="Line_03"]
+[sub_resource type="Resource" id="Line_3"]
 script = ExtResource("2_line")
-speaker = ExtResource("3_8d4k8")
-text = "Nox? Isso tudo era o seu nome?"
+speaker = ExtResource("3_asterion")
+text = "Nox? Isso tudo era só o seu nome?"
 
-[sub_resource type="Resource" id="Line_04"]
-script = ExtResource("2_line")
-speaker = ExtResource("3_8d4k8")
-text = "Muito bem, Nox. O que uma criaturinha como você quer com o [wave amp=8 freq=3]GRANDE Asterion[/wave]?"
-
-[sub_resource type="Resource" id="Line_05"]
-script = ExtResource("2_line")
-speaker = SubResource("Speaker_nox")
-text = "[wave amp=12 freq=4]∿⟐⋏[/wave]"
-characters_per_second = 50.0
-
-[sub_resource type="Resource" id="Line_06"]
-script = ExtResource("2_line")
-speaker = ExtResource("3_8d4k8")
-text = "Me derrotar, levar minhas cartas e montar a maior coleção de [color=#f5d976]Monster Booster[/color]?!"
-
-[sub_resource type="Resource" id="Line_07"]
-script = ExtResource("2_line")
-speaker = ExtResource("3_8d4k8")
-text = "[shake rate=15 level=3]HA![/shake] Gostei da ordem. Principalmente da parte impossível, logo no começo."
-
-[sub_resource type="Resource" id="Line_08"]
+[sub_resource type="Resource" id="Line_4"]
 script = ExtResource("2_line")
 speaker = SubResource("Speaker_nox")
 text = "[wave amp=12 freq=4]◌[/wave]"
-characters_per_second = 50.0
-next_line_index = -2
+
+[sub_resource type="Resource" id="Line_5"]
+script = ExtResource("2_line")
+speaker = ExtResource("3_asterion")
+text = "Você veio me derrotar, levar minhas cartas e montar a maior coleção de Monster Booster? Tudo isso antes do jantar?"
+
+[sub_resource type="Resource" id="Line_6"]
+script = ExtResource("2_line")
+speaker = ExtResource("3_asterion")
+text = "[shake rate=15 level=3]HAHAHA![/shake]"
+
+[sub_resource type="Resource" id="Line_7"]
+script = ExtResource("2_line")
+speaker = ExtResource("3_asterion")
+text = "Só por cima do meu casco."
 
 [resource]
 script = ExtResource("1_sequence")
 sequence_id = &"asterion_first_encounter"
-lines = Array[ExtResource("2_line")]([SubResource("Line_01"), SubResource("Line_02"), SubResource("Line_03"), SubResource("Line_04"), SubResource("Line_05"), SubResource("Line_06"), SubResource("Line_07"), SubResource("Line_08")])
+lines = Array[ExtResource("2_line")]([SubResource("Line_1"), SubResource("Line_2"), SubResource("Line_3"), SubResource("Line_4"), SubResource("Line_5"), SubResource("Line_6"), SubResource("Line_7")])

@@ -9,4 +9,4 @@ display_name = "Núcleo de Fogo"
 description = "Após a recarga, o próximo acerto incendeia o alvo. O fogo pode se espalhar aos inimigos próximos."
 rarity = 2
 effect = 6
-cooldown = 2.5
+cooldown = 1.25

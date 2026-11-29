@@ -4,6 +4,7 @@ signal hit_confirmed(at: Vector2, direction: Vector2, killed: bool)
 signal surface_hit(at: Vector2, direction: Vector2)
 signal enemy_eliminated(at: Vector2)
 signal enemy_defeated(id: int, at: Vector2)
+signal damage_feedback(target: Node2D, id: int, at: Vector2, removed: float, remaining: float, defeated: bool, tint: Color)
 
 const ELECTRIC_ARC_SCENE := preload("res://scenes/combat/effects/electric_arc.tscn")
 const ELECTRIC_EXPLOSION_SCENE := preload(
@@ -53,7 +54,7 @@ static func damage_after_freeze(enemy: Node2D, damage: float) -> float:
 	return damage * 1.0133 if enemy.is_in_group(&"frozen_enemies") else damage
 
 
-func apply_hit(enemy: Node2D, damage: float, direction: Vector2, impulse: float, on_kill: Callable = Callable()) -> bool:
+func apply_hit(enemy: Node2D, damage: float, direction: Vector2, impulse: float, on_kill: Callable = Callable(), tint: Color = Color.WHITE) -> bool:
 	if damage <= 0.0 or not _is_valid_enemy(enemy):
 		return false
 	var enemy_id: int = enemy.get_instance_id()
@@ -63,6 +64,11 @@ func apply_hit(enemy: Node2D, damage: float, direction: Vector2, impulse: float,
 		enemy.call(&"receive_impact", direction, impulse)
 	enemy.call(&"take_damage", damage_after_freeze(enemy, damage))
 	var killed: bool = not is_instance_valid(enemy) or not bool(enemy.call(&"is_alive"))
+	if health_before > 0.0:
+		var remaining: float = 0.0 if killed else maxf(0.0, float(enemy.call("get_current_health")))
+		if remaining < health_before:
+			damage_feedback.emit(enemy if is_instance_valid(enemy) else null, enemy_id, hit_position,
+				health_before - remaining, remaining, killed, tint)
 	if killed:
 		enemy_defeated.emit(enemy_id, hit_position)
 	if killed and (not is_instance_valid(enemy) or not enemy.has_method(&"counts_as_kill") or bool(enemy.call(&"counts_as_kill"))):

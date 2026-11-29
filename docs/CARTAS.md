@@ -24,9 +24,9 @@ Espinhos e fragmentos pressionam vários alvos. Cobras, hospedeiros e a Espada d
 | M05 — Fragmentos de Basilisco | Manifestação | Normal | Dispara cinco fragmentos azuis em ângulos sorteados à frente de Nox. |
 | I02 — Casca Estilhaçante | Infusão | Normal | Um impacto letal lança seis flechas de luz em direções diferentes. Cada flecha causa 15% do dano do golpe final. |
 | U02 — Pele de Medusa | Mutação | Normal | Receber dano de inimigo gera uma cobra a cada 1,5 s. Ela morde e envenena alvos, desaparecendo após três ataques ou 6 s. |
-| M06 — Caçaluz | Manifestação | Rara | Dispara um clarão perseguidor de curto alcance que se curva em direção ao inimigo visível mais próximo. Sem alvo ao alcance, segue a mira. |
-| I04 — Ovo de Slaad | Infusão | Rara | A cada 3 s, carrega um disparo que pode controlar um inimigo comum por 12 s. Vários hospedeiros podem lutar juntos e cada um morre ao fim do controle. |
-| U05 — Espada do Herói | Mutação | Lendária | A espada possuída paira perto de Nox, persegue monstros por conta própria e alterna ataques conforme a distância e a quantidade de alvos. |
+| M06 — Caçaluz | Manifestação | Rara | Dispara um clarão de longo alcance que se curva em direção ao inimigo visível mais próximo. Sem alvo ao alcance, segue a mira. |
+| I04 — Ovo de Slaad | Infusão | Rara | A cada 2 s, carrega um disparo que pode controlar um inimigo comum por 12 s. Vários hospedeiros podem lutar juntos e cada um morre ao fim do controle. |
+| U05 — Espada do Herói | Mutação | Lendária | A espada caça por conta própria, alterna estocadas e cortes e passa de um alvo a outro antes de voltar a Nox. |
 
 ## Monster Booster Vol. 3 — Pressão elemental
 
@@ -35,10 +35,10 @@ O pacote combina leque e feixe com uma Infusão de ricochete para explorar os â
 | Carta | Tipo | Raridade | Efeito |
 | --- | --- | --- | --- |
 | M07 — Coração de Efreeti | Manifestação | Normal | Dispara cinco brasas em leque. Várias brasas podem acertar o mesmo inimigo. |
-| U03 — Chão Carnívoro | Mutação | Lendária | O chão se abre sob inimigos próximos e os morde após um breve aviso. |
-| U04 — Mandrágora de Bolso | Mutação | Normal | Com F, a mandrágora surge sobre Nox e afasta os inimigos comuns próximos. |
+| U03 — Chão Carnívoro | Mutação | Rara | O chão se abre sob inimigos próximos e os morde após um breve aviso. |
+| U04 — Mandrágora de Bolso | Mutação | Normal | Com F, o grito da mandrágora repele e atordoa inimigos comuns próximos por um instante. |
 | M04 — Olho de Beholder | Manifestação | Rara | Mantém um feixe preciso no primeiro alvo até a mira mudar, o disparo cessar ou uma parede bloquear o caminho. |
-| I05 — Essência de Quimera | Infusão | Rara | Alterna fogo, veneno e empurrão por disparo ou pulso de ataque contínuo. |
+| I05 — Essência de Quimera | Infusão | Lendária | Acelera o ataque e alterna fogo, veneno e um clarão restaurador. O clarão recupera vida de Nox quando acerta e a cura está pronta. |
 | I11 — Carapaça de Gárgula | Infusão | Normal | Projéteis ricocheteiam uma vez em uma parede ou inimigo. Ataques contínuos mantêm o ricochete no primeiro inimigo enquanto ele viver. |
 
 ## Elementais de Calimshan
@@ -51,7 +51,7 @@ Set de seis cartas disponível no catálogo jogável. Os três Núcleos oferecem
 | **U07 — Passo de Cinza** | Mutação | Normal | O dash de Nox deixa um rastro de fogo. Inimigos que passam sobre o fogo sofrem dano e recebem **Queimadura**. |
 | **I06 — Núcleo de Eletricidade** | Infusão | Rara | Ocasionalmente, um raio atinge um inimigo sorteado dentro de uma área ao redor de Nox e o atordoa por alguns segundos. Se esse inimigo for derrotado durante o atordoamento, uma descarga parte dele e atinge os inimigos próximos. |
 | **I07 — Núcleo de Fogo** | Infusão | Rara | Quando a recarga termina, o próximo acerto aplica **Queimadura**, indicada por uma nuvem cinza sobre a cabeça do alvo. Enquanto estiver vivo e queimando, o alvo atingido pelo disparo transfere a Queimadura uma vez para até dois vizinhos. |
-| **I08 — Núcleo de Gelo** | Infusão | Rara | Com recarga longa, espinhos brotam perto de Nox. Inimigos atingidos ficam congelados temporariamente e recebem **+1,33% de dano** enquanto durar o efeito. |
+| **I08 — Núcleo de Gelo** | Infusão | Rara | Espinhos brotam periodicamente perto de Nox. Inimigos atingidos ficam congelados temporariamente e recebem **+1,33% de dano** enquanto durar o efeito. |
 | **U08 — Convergência Primordial** | Mutação | Lendária | O primeiro **F** coloca uma runa elétrica no chão. O segundo coloca outra e liga as duas por um feixe, que usa uma rota livre quando há obstáculos. Inimigos que cruzam o feixe sofrem dano e ficam atordoados. Um terceiro **F** ou afastar-se de uma runa desarma a ligação. |
 
 Os sprites de combate ficam nas pastas do set. O TDD registra a animação associada a cada efeito e os valores de teste. [Assets de Calimshan](../assets/cards/sets/elementais_de_calimshan/) · [Mapeamento técnico](TDD.md#elementais-de-calimshan)
@@ -63,7 +63,7 @@ Set de Drácula, com foco em resistência, cura e regeneração. As seis cartas 
 | Carta | Tipo | Raridade | Efeito |
 | --- | --- | --- | --- |
 | **M10 — Presas Rubras** | Manifestação | Normal | Dispara duas lâminas curtas que se cruzam à frente da mira. Um inimigo na interseção pode receber os dois golpes. |
-| **U09 — Manto do Crepúsculo** | Mutação | Normal | Amortece parte do próximo golpe recebido. O manto se recompõe depois de alguns segundos sem sofrer dano. |
+| **U09 — Manto do Crepúsculo** | Mutação | Normal | Pressione **F** para armar o manto e bloquear completamente o próximo ataque inimigo. A recarga começa ao absorver o golpe. |
 | **I09 — Sede da Cripta** | Infusão | Normal | Quando Nox está abaixo de metade da vida, o primeiro acerto após a recarga recupera uma pequena parcela da vida máxima. |
 | **I10 — Marca do Algoz** | Infusão | Rara | Marca o primeiro inimigo acertado e reduz o dano que ele causa a Nox. Acertos no alvo mantêm a marca ativa. Há uma marca por vez, o que favorece focar no monstro mais perigoso. |
 | **U10 — Pulso Carmesim** | Mutação | Rara | Acertos diretos enchem uma reserva de sangue. Com a reserva cheia, **F** libera regeneração por alguns segundos. Nox pode guardar a carga para usar durante uma horda ou na próxima luta. |
@@ -76,10 +76,10 @@ O set jogável do Dragão combina pressão à distância, controle de área e re
 | Carta | Tipo | Raridade | Efeito |
 | --- | --- | --- | --- |
 | **M11 — Brasa em Espiral** | Manifestação | Normal | Dispara brasas em sequência. A rajada se abre conforme avança. |
-| **U12 — Bater de Asas Carmesim** | Mutação | Normal | O dash lança uma rajada de vento que fere e afasta inimigos menores. |
-| **I12 — Meteoro de Dragão** | Infusão | Rara | Após uma eliminação, um meteoro cai sobre um inimigo próximo escolhido aleatoriamente. O efeito tem recarga de 6 segundos. |
-| **I13 — Acúmulo Ígneo** | Infusão | Rara | Quatro acertos sucessivos no mesmo alvo liberam dano extra. |
-| **U13 — Ganância da Fera** | Mutação | Lendária | Garante um booster aleatório a cada 100 eliminações de inimigos com a carta equipada. Pressione **B** para abrir um booster ganho. |
+| **U12 — Bater de Asas Carmesim** | Mutação | Normal | O dash causa uma explosão de vento à frente de Nox. Ela fere todos os inimigos ao alcance e afasta os menores. |
+| **I12 — Meteoro de Dragão** | Infusão | Lendária | Após uma eliminação, três meteoros caem em sequência sobre posições de inimigos próximos e causam dano em área. |
+| **I13 — Acúmulo Ígneo** | Infusão | Rara | Três acertos sucessivos no mesmo alvo liberam dano extra. |
+| **U13 — Ganância da Fera** | Mutação | Rara | Garante um booster aleatório a cada 100 eliminações de inimigos com a carta equipada. Pressione **B** para abrir um booster ganho. |
 | **M08 — Sopro de Dragão** | Manifestação | Lendária | Canaliza um sopro contínuo em leque. |
 
 Cada derrota do Dragão libera um único booster com três cartas do seu set no pedestal da arena. [Sorteio da recompensa](../scripts/bosses/dragon/dragon_progress.gd) · [Resgate no pedestal](../scripts/bosses/dragon/dragon_reward_pedestal.gd)
@@ -92,4 +92,10 @@ A Carapaça de Gárgula permite uma reflexão por projétil, na primeira parede 
 
 A M05 ocupa o lugar de Brotos de Fungoide, e a U05 ocupa o de Glândulas de Lesma. A I11 entra no Vol. 3 e a M08 passa ao set do Dragão com o mesmo código. O Grito de Banshee (M03) segue como carta de estudo com prévia na mesa.
 
-Os altares sorteiam três cartas de um catálogo compartilhado entre os volumes iniciais, com a Carapaça disponível no Vol. 3. O booster do Dragão usa seu próprio set. A Ganância da Fera pode sortear qualquer um desses quatro boosters e usa a composição de cada pacote. [Seção de boosters no TDD](TDD.md#boosters-funcionamento-e-limites)
+Cada booster tem três cartas distintas do set indicado na embalagem. A composição sorteada é de duas normais e uma rara em 70% das aberturas, uma normal e duas raras em 10%, ou uma normal, uma rara e uma lendária em 20%. A lendária ocupa a última posição.
+
+A coleção tem 36 cartas, com 16 normais, 13 raras e 7 lendárias. [Plano de balanceamento](PLANO_BALANCEAMENTO_CARTAS.md)
+
+Os altares do mundo aberto sorteiam apenas os volumes 1, 2 e 3. Cada repetição consecutiva multiplica por 0,45 o peso do volume anterior. O Golem e o Vampiro concedem três boosters dos seus respectivos sets por vitória, disponíveis em **B**. O Dragão deposita um booster do próprio set em seu pedestal por derrota. A Ganância da Fera pode sortear qualquer um dos seis sets.
+
+Os altares rearmam cinco minutos após a vitória e o Dragão reaparece após dez minutos. O contador flutua acima do pedestal durante a espera. Boosters fechados permanecem na fila do pedestal durante a sessão. Quando um altar está pronto para outra horda e ainda tem packs, **E** inicia a luta e o clique no altar abre o próximo pack.

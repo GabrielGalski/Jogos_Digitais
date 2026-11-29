@@ -114,6 +114,13 @@ func _check_authored_content() -> void:
 		check(solid != null and solid.collision_layer == 1 and solid.collision_mask == 0, "Authored bush lower bodies block the world layer")
 	for grass: Node2D in actual.get("grasses") as Array:
 		check(grass.find_children("*", "CollisionObject2D", true, false).is_empty(), "Reactive grass remains non-blocking")
+	for prop: Node2D in get_nodes_in_group(&"ldtk_map_volumes"):
+		if not prop.has_node("ProjectileCover"):
+			continue
+		var base: Rect2 = prop.get_meta(&"footprint")
+		check(prop.get_parent() == arena and arena.y_sort_enabled and prop.z_index == player.z_index,
+			"Solid rocks and stumps sort alongside Nox")
+		check(is_equal_approx(prop.position.y, base.end.y - 8.0), "Prop depth follows its lower ground edge")
 	print("AUTHORED_VEGETATION trees=%d bushes=%d grasses=%d" % [expected_trees, expected_bushes.size(), expected_grasses])
 
 
@@ -165,8 +172,8 @@ func _run() -> void:
 	root.add_child(arena)
 	current_scene = arena
 	await create_timer(0.6).timeout
-	_check_authored_content()
 	player = arena.get_node("Nox") as Player
+	_check_authored_content()
 	player.set_physics_process(false)
 	player.get_node("BoosterShooter").set_process(false)
 	player.get_node("GameplayKit").process_mode = Node.PROCESS_MODE_DISABLED

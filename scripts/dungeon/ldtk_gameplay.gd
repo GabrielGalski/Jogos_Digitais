@@ -25,6 +25,7 @@ var _end_area: Area2D
 var _start_area: Area2D
 var _doors: StaticBody2D = null
 var _condition_triggers: Array[Dictionary] = []
+var chamber_art_clear: Callable
 
 
 func configure(layers: Array) -> void:
@@ -79,9 +80,15 @@ func configure(layers: Array) -> void:
 		has_start = true
 	set_doors_locked(doors_locked)
 	_doors.call("configure_controls",layers)
+	_doors.call("fit_art")
 	_gap_area.body_entered.connect(_on_gap_entered)
 	_start_area.body_entered.connect(_on_start_entered)
 	_end_area.body_entered.connect(func(body: Node2D) -> void: end_reached.emit(body))
+
+
+func fit_chamber_art(clear_point: Callable) -> void:
+	chamber_art_clear = clear_point
+	_doors.call("fit_art", clear_point)
 
 
 func _physics_process(_delta: float) -> void:

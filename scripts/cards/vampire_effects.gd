@@ -6,9 +6,7 @@ const THIRST_COOLDOWN: float = 4.0
 const THIRST_HEAL: float = 0.05
 const MARK_DURATION: float = 5.0
 const MARK_DAMAGE_MULTIPLIER: float = 0.75
-const MANTLE_RESET: float = 5.0
-const MANTLE_DAMAGE_MULTIPLIER: float = 0.65
-const PULSE_HITS: int = 8
+const PULSE_HITS: int = 6
 const PULSE_TICKS: int = 4
 const PULSE_HEAL: float = 0.04
 const PROCESSION_COOLDOWN: float = 18.0
@@ -21,6 +19,7 @@ var _mark_remaining: float = 0.0
 var _pulse_ticks_left: int = 0
 var _pulse_until_tick: float = 0.0
 var _ward_remaining: float = 0.0
+var _mantle_generation: int = -1
 
 
 func primary_hit(runtime: CardCombatRuntime, attack: CardAttack, target: Node2D) -> void:
@@ -48,19 +47,23 @@ func primary_hit(runtime: CardCombatRuntime, attack: CardAttack, target: Node2D)
 func incoming_damage(runtime: CardCombatRuntime, amount: float, source: Node2D, enemy_attack: bool) -> float:
 	if enemy_attack and is_instance_valid(source) and _has_mark(runtime) and source == _marked:
 		amount *= MARK_DAMAGE_MULTIPLIER
-	if enemy_attack and runtime.mutation_effect() == MutationCard.TWILIGHT_MANTLE:
-		if _remaining(runtime, &"U09") <= 0.0:
-			amount *= MANTLE_DAMAGE_MULTIPLIER
-			_ward_remaining = 0.24
-		runtime.cooldowns[&"U09"] = MANTLE_RESET
-	elif _remaining(runtime, &"U09") > 0.0:
-		# Swapping the card away during combat does not interrupt the quiet period.
-		runtime.cooldowns[&"U09"] = MANTLE_RESET
+	if enemy_attack and _mantle_armed(runtime):
+		_mantle_generation = -1
+		_ward_remaining = 0.28
+		runtime.cooldowns[&"U09"] = runtime.mutation_cooldown()
+		queue_redraw()
+		return 0.0
 	return amount
 
 
 func activate(runtime: CardCombatRuntime) -> bool:
 	match runtime.mutation_effect():
+		MutationCard.TWILIGHT_MANTLE:
+			if _mantle_armed(runtime) or _remaining(runtime, &"U09") > 0.0:
+				return false
+			_mantle_generation = runtime.mutation_generation
+			queue_redraw()
+			return true
 		MutationCard.CRIMSON_PULSE:
 			if runtime.crimson_charge < PULSE_HITS or _pulse_ticks_left > 0:
 				return false
@@ -85,7 +88,9 @@ func activate(runtime: CardCombatRuntime) -> bool:
 
 
 func advance(delta: float, runtime: CardCombatRuntime, can_fight: bool) -> void:
-	var has_visual_feedback: bool = _mark_remaining > 0.0 or _ward_remaining > 0.0
+	var has_visual_feedback: bool = _mark_remaining > 0.0 or _ward_remaining > 0.0 or _mantle_generation >= 0
+	if player.dead or not _mantle_armed(runtime):
+		_mantle_generation = -1
 	_mark_remaining = maxf(0.0, _mark_remaining - delta)
 	if not can_fight or not _has_mark(runtime):
 		_marked = null
@@ -108,6 +113,11 @@ func advance(delta: float, runtime: CardCombatRuntime, can_fight: bool) -> void:
 
 func prompt(runtime: CardCombatRuntime) -> String:
 	match runtime.mutation_effect():
+		MutationCard.TWILIGHT_MANTLE:
+			if _mantle_armed(runtime):
+				return "Manto do Crepúsculo · Armado"
+			var left: float = _remaining(runtime, &"U09")
+			return "F  Manto  " + ("%.1fs" % left if left > 0.0 else "Pronto")
 		MutationCard.CRIMSON_PULSE:
 			if _pulse_ticks_left > 0:
 				return "Pulso Carmesim · Regenerando"
@@ -116,6 +126,10 @@ func prompt(runtime: CardCombatRuntime) -> String:
 			var left: float = _remaining(runtime, &"U11")
 			return "F  Cortejo  " + ("%.1fs" % left if left > 0.0 else "Pronto")
 	return ""
+
+
+func _mantle_armed(runtime: CardCombatRuntime) -> bool:
+	return _mantle_generation == runtime.mutation_generation and runtime.mutation_effect() == MutationCard.TWILIGHT_MANTLE
 
 
 func _has_mark(runtime: CardCombatRuntime) -> bool:
@@ -137,6 +151,13 @@ func _draw() -> void:
 			point + Vector2(0, -4), point + Vector2(3, 0), point + Vector2(0, 4), point + Vector2(-3, 0)
 		]), Color("#f45b7f"))
 		draw_circle(point, 1.0, Color("#ffd6bf"))
+	if _mantle_generation >= 0:
+		var point: Vector2 = to_local(player.surface_world_position()).round() + Vector2(0, -19)
+		draw_colored_polygon(PackedVector2Array([
+			point + Vector2(-4, -3), point + Vector2(4, -3), point + Vector2(3, 2),
+			point + Vector2(0, 5), point + Vector2(-3, 2)
+		]), Color("#9e60bf"))
+		draw_line(point + Vector2(-2, -1), point + Vector2(2, -1), Color("#f6d8ff"), 1.0)
 	if _ward_remaining > 0.0:
 		var point: Vector2 = to_local(player.surface_world_position()) + Vector2(0, -3)
 		draw_arc(point, 13.0, -PI * 0.37, PI * 1.37, 24, Color(0.75, 0.39, 0.81, _ward_remaining * 3.1), 1.5)

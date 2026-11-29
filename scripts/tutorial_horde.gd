@@ -13,7 +13,14 @@ const MINOTAUR: PackedScene = preload("res://scenes/enemies/minotaur.tscn")
 @export var opening_entrance_speed: float = 100.0
 @export var elite_spawn_interval: float = 1.5
 @export var elite_maximum_alive: int = 4
-var active: bool = false
+var active: bool = false:
+	set(value):
+		active = value
+		if is_instance_valid(target):
+			if value:
+				target.audio_horde = self
+			elif target.audio_horde == self:
+				target.audio_horde = null
 var spawning: bool = false
 var elite_phase: bool = false
 var elapsed: float = 0.0

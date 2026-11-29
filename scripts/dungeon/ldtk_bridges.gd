@@ -118,7 +118,10 @@ func _add_bridge(deck: Rect2, parts: Dictionary[String, Array], atlas: Texture2D
 	unit.set_meta(&"deck_rect", deck)
 	unit.set_meta(&"source_atlas", "res://assets/bridge/bridge_all.png")
 	add_child(unit)
-	var rail_rects: Array[Rect2] = [Rect2(deck.position + Vector2(2, -3), Vector2(deck.size.x - 4, 3)), Rect2(Vector2(deck.position.x + 2, deck.end.y), Vector2(deck.size.x - 4, 4))]
+	var rail_rects: Array[Rect2] = [
+		Rect2(deck.position - Vector2(0, 3), Vector2(deck.size.x, 3)),
+		Rect2(Vector2(deck.position.x, deck.end.y), Vector2(deck.size.x, 4)),
+	]
 	unit.set_meta(&"rail_rects", rail_rects)
 	var solid: StaticBody2D = StaticBody2D.new()
 	solid.name = "Solid"
@@ -139,7 +142,9 @@ func _add_bridge(deck: Rect2, parts: Dictionary[String, Array], atlas: Texture2D
 		if part_name != "Bridge_Facade":
 			rail = Node2D.new()
 			rail.name = "BackRail" if part_name == "Bridge_BackRail" else "FrontRail"
-			rail.position.y = deck.position.y - 8.0 if part_name == "Bridge_BackRail" else deck.end.y + 8.0
+			# Sort at the physical edge. A player stopped on the south bank
+			# must draw in front, while one on the deck draws behind this rail.
+			rail.position.y = deck.position.y - 3.0 if part_name == "Bridge_BackRail" else deck.end.y
 			rail.z_index = 2
 			rail.z_as_relative = false
 			unit.add_child(rail)

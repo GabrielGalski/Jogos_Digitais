@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gerador do Card Changer</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="sprites.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main>
+    <header class="top">
+      <h1>Gerador do Card Changer</h1>
+      <button id="export-all" type="button">Baixar pacote ZIP</button>
+    </header>
+    <section aria-label="Prévia do fichário">
+      <div id="stage" tabindex="0" aria-label="Prévia interativa do Card Changer"></div>
+      <button type="button" id="reopen" hidden>Reabrir prévia</button>
+    </section>
+    <section aria-labelledby="assets-title">
+      <div class="asset-heading">
+        <div>
+          <h2 id="assets-title">Peças para exportar</h2>
+          <p id="export-description">PNG transparente com tamanho nativo, sem fundo, cartas ou texto.</p>
+        </div>
+        <label for="state">Estado
+          <select id="state">
+            <option value="normal">Normal</option>
+            <option value="hover">Sobre o botão</option>
+            <option value="pressed">Pressionado</option>
+            <option value="disabled">Desativado</option>
+          </select>
+        </label>
+      </div>
+      <div id="assets"></div>
+      <p id="status" role="status"></p>
+    </section>
+  </main>
+</body>
+</html>

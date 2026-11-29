@@ -4,6 +4,7 @@ extends Node2D
 const LAYER_NAME: String = "Borders"
 @export var layer_name: String = LAYER_NAME
 @export_range(0.5, 3.0, 0.05) var brightness: float = 1.0
+var _source_images: Dictionary[TileMapLayer, Image] = {}
 
 
 func build(layers: Array, definitions: Dictionary, textures: RefCounted, terrain_height: Callable = Callable()) -> void:
@@ -65,6 +66,7 @@ func build(layers: Array, definitions: Dictionary, textures: RefCounted, terrain
 				render_layer.position = layer_offset
 				render_layer.modulate.a = float(layer.get("__opacity", 1))
 				add_child(render_layer)
+				_source_images[render_layer] = image
 				render_layers.append(render_layer)
 			var flags: int = 0
 			var flip: int = int(tile.get("f", 0))
@@ -86,6 +88,25 @@ func build(layers: Array, definitions: Dictionary, textures: RefCounted, terrain
 						collision_variants[key] = variant_id
 					alternative = collision_variants[key]
 			render_layers[depth].set_cell(cell, 0, atlas_cell, alternative | flags)
+
+
+func covers_visual_point(point: Vector2) -> bool:
+	for layer: TileMapLayer in _source_images:
+		var local: Vector2 = layer.to_local(point)
+		var cell: Vector2i = layer.local_to_map(local)
+		var source: Vector2i = layer.get_cell_atlas_coords(cell)
+		if source.x < 0:
+			continue
+		var grid: Vector2i = layer.tile_set.tile_size
+		var pixel: Vector2i = Vector2i(local.floor()) - cell * grid
+		var flip: int = layer.get_cell_alternative_tile(cell)
+		if flip & TileSetAtlasSource.TRANSFORM_FLIP_H:
+			pixel.x = grid.x - 1 - pixel.x
+		if flip & TileSetAtlasSource.TRANSFORM_FLIP_V:
+			pixel.y = grid.y - 1 - pixel.y
+		if _source_images[layer].get_pixelv(source * grid + pixel).a > 0.0:
+			return true
+	return false
 
 
 static func add_alpha_collision(data: TileData, image: Image, region: Rect2i, offset_y: int = 0) -> void:

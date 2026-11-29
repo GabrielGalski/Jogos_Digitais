@@ -3,6 +3,9 @@ extends Node
 
 signal weapon_changed(code: StringName, display_name: String)
 signal equipment_menu_closed
+signal projectile_fired(code: StringName)
+signal projectile_accent(code: StringName)
+signal channel_activity_changed(code: StringName, active: bool)
 const FACTORY: Script = preload("res://scripts/combat/manifestations/manifestation_factory.gd")
 const IMPACT: Script = preload("res://scripts/visual/weapons/procedural_impact.gd")
 const LIGHTING: Script = preload("res://scripts/visual/weapons/procedural_weapon_lighting.gd")
@@ -23,7 +26,9 @@ var _infusion_remaining: Dictionary[StringName, float] = {}
 var _tick_remaining: Dictionary[StringName, float] = {}
 var _random: RandomNumberGenerator = RandomNumberGenerator.new()
 var _equipment_menu: CanvasLayer = null
+var tutorial_equip_card: StringName = &""
 var _spiral_step: int = 0
+var _active_audio_channel: StringName = &""
 
 
 func configure(actor: Player, shooter: Node2D, shots: Node2D, cursor: Node2D) -> void:
@@ -47,7 +52,7 @@ func configure(actor: Player, shooter: Node2D, shots: Node2D, cursor: Node2D) ->
 
 
 func selected_model() -> ProceduralManifestationModel:
-	return MODELS[selected_index]
+	return MODELS[selected_index] if selected_index >= 0 else null
 
 
 func available_models() -> Array[ProceduralManifestationModel]:
@@ -75,13 +80,13 @@ func select_mutation(index: int) -> bool:
 
 
 func select_model(index: int) -> bool:
-	if gun == null or index < 0 or index >= MODELS.size():
+	if gun == null or index < -1 or index >= MODELS.size():
 		return false
 	var runtime: CardCombatRuntime = gun.get("card_runtime") as CardCombatRuntime
 	var loadout: CardLoadout = runtime.copy_loadout()
 	if loadout == null:
 		loadout = (gun.get("initial_loadout") as CardLoadout).duplicate(true) as CardLoadout
-	loadout.manifestation = MODELS[index].card
+	loadout.manifestation = MODELS[index].card if index >= 0 else null
 	if not bool(gun.call("equip_cards", loadout)):
 		return false
 	_stop_channel()
@@ -91,7 +96,8 @@ func select_model(index: int) -> bool:
 	gun.set("require_mouse_release", true)
 	gun.call("clear_muzzle_effect")
 	_update_reticle()
-	weapon_changed.emit(selected_model().code(), selected_model().card.display_name)
+	var model: ProceduralManifestationModel = selected_model()
+	weapon_changed.emit(model.code() if model != null else &"", model.card.display_name if model != null else "")
 	return true
 
 
@@ -110,6 +116,7 @@ func open_equipment_menu() -> bool:
 	suspend_trigger()
 	_equipment_menu = EQUIPMENT.instantiate() as CanvasLayer
 	_equipment_menu.set("controller", self)
+	_equipment_menu.set("tutorial_card", tutorial_equip_card)
 	_equipment_menu.tree_exited.connect(_on_equipment_menu_closed, CONNECT_ONE_SHOT)
 	get_tree().current_scene.add_child(_equipment_menu)
 	return true
@@ -132,7 +139,7 @@ func set_trigger(requested: bool) -> void:
 
 
 func _can_attack() -> bool:
-	return is_instance_valid(player) and not player.dead and not player.intro_locked and not player.mutation_invisible and not player.is_parry_feedback_active() and bool(gun.get("equipped")) and bool(gun.get("combat_enabled")) and bool(gun.call("is_aim_allowed"))
+	return selected_index >= 0 and is_instance_valid(player) and not player.dead and not player.intro_locked and not player.mutation_invisible and not player.is_parry_feedback_active() and bool(gun.get("equipped")) and bool(gun.get("combat_enabled")) and bool(gun.call("is_aim_allowed"))
 
 
 func _physics_process(delta: float) -> void:
@@ -141,10 +148,13 @@ func _physics_process(delta: float) -> void:
 	_sync_equipped_model()
 	for code: StringName in _infusion_remaining.keys():
 		_infusion_remaining[code] = maxf(0.0, _infusion_remaining[code] - delta)
-	for code: StringName in _tick_remaining.keys():
-		_tick_remaining[code] = maxf(0.0, _tick_remaining[code] - delta)
 	var requested: bool = trigger_requested and _can_attack()
 	var model: ProceduralManifestationModel = selected_model()
+	for code: StringName in _tick_remaining.keys():
+		var left: float = _tick_remaining[code] - delta
+		_tick_remaining[code] = maxf(-delta, left) if requested and model != null and code == model.code() else maxf(0.0, left)
+	if model == null:
+		return
 	if model.family == ProceduralManifestationModel.Family.PROJECTILE:
 		if requested:
 			gun.call("fire_once")
@@ -158,6 +168,7 @@ func _physics_process(delta: float) -> void:
 	var direction: Vector2 = gun.get("aim_direction") as Vector2
 	var runtime: CardCombatRuntime = gun.get("card_runtime") as CardCombatRuntime
 	channel.call("advance", delta, muzzle.global_position, direction, requested, runtime.infusion_effect() == InfusionCard.GARGOYLE)
+	_set_audio_channel(model.code() if requested else &"")
 	if requested:
 		_apply_channel_tick(model)
 	elif not bool(channel.get("visible")):
@@ -181,8 +192,9 @@ func fire_once() -> Node2D:
 		direction = direction.rotated(deg_to_rad(_random.randf_range(-model.spread_degrees, model.spread_degrees)))
 	var effects: CombatEffects = gun.get("effects") as CombatEffects
 	var shot: Node2D = _emit_projectiles(model, attack, muzzle.global_position, direction, effects)
-	gun.set("cooldown", attack.fire_interval)
+	gun.set("cooldown", attack.fire_interval + float(gun.get("cooldown")))
 	_present_shot(model, muzzle.global_position)
+	projectile_fired.emit(model.code())
 	return shot
 
 
@@ -212,6 +224,8 @@ func _emit_projectiles(model: ProceduralManifestationModel, attack: CardAttack, 
 		var projectile: Node2D = FACTORY.projectile(model, attack, projectiles, origin, aim, effects, player, sprites)
 		projectile.set("turn_rate", spiral * model.spiral_turn_rate)
 		projectile.connect("impacted", _on_impact)
+		if model.blast_radius > 0.0:
+			projectile.connect("native_blast", _on_native_blast.bind(model.code()), CONNECT_ONE_SHOT)
 		if model.split_distance > 0.0:
 			projectile.connect("split_reached", _emit_split_shards.bind(model, attack, effects), CONNECT_ONE_SHOT)
 		if index == center_index:
@@ -219,11 +233,16 @@ func _emit_projectiles(model: ProceduralManifestationModel, attack: CardAttack, 
 	return center
 
 
+func _on_native_blast(code: StringName) -> void:
+	projectile_accent.emit(code)
+
+
 func _emit_split_shards(at: Vector2, direction: Vector2, lifetime: float, model: ProceduralManifestationModel,
 		attack: CardAttack, effects: CombatEffects) -> void:
 	if not is_instance_valid(projectiles) or not is_instance_valid(effects):
 		return
 	attack.separate_projectile_hits = true
+	projectile_accent.emit(model.code())
 	_on_impact(at, model, 4.0, direction)
 	for side: float in [-1.0, 1.0]:
 		var aim: Vector2 = direction.rotated(side * deg_to_rad(model.split_half_angle_degrees))
@@ -241,7 +260,7 @@ func _apply_channel_tick(model: ProceduralManifestationModel) -> void:
 	if attack == null:
 		return
 	channel.call("set_element", attack.element)
-	_tick_remaining[code] = attack.fire_interval
+	_tick_remaining[code] = attack.fire_interval + float(_tick_remaining.get(code, 0.0))
 	var infusion_available: bool = float(_infusion_remaining.get(code, 0.0)) <= 0.0 and attack.explosion_damage > 0.0
 	if not infusion_available:
 		attack.explosion_damage = 0.0
@@ -283,24 +302,45 @@ func _on_impact(at: Vector2, model: ProceduralManifestationModel, radius: float,
 func _sync_equipped_model() -> void:
 	var runtime: CardCombatRuntime = gun.get("card_runtime") as CardCombatRuntime
 	var code: StringName = runtime.manifestation_id()
+	var index_for_code: int = -1 if code.is_empty() else maxi(selected_index, 0)
 	for index: int in range(MODELS.size()):
-		if MODELS[index].code() == code and selected_index != index:
-			selected_index = index
-			_stop_channel()
-			_update_reticle()
+		if MODELS[index].code() == code:
+			index_for_code = index
 			break
+	if selected_index != index_for_code:
+		selected_index = index_for_code
+		_stop_channel()
+		_update_reticle()
 
 
 func _update_reticle() -> void:
 	if is_instance_valid(reticle):
-		reticle.call("set_tint", selected_model().body_color)
+		var model: ProceduralManifestationModel = selected_model()
+		reticle.call("set_tint", model.body_color if model != null else Color.WHITE)
 
 
 func _stop_channel() -> void:
+	_set_audio_channel(&"")
 	if is_instance_valid(channel) and not channel.is_queued_for_deletion():
 		channel.hide()
 		channel.queue_free()
 	channel = null
+
+
+func _set_audio_channel(code: StringName) -> void:
+	if code == _active_audio_channel:
+		return
+	var previous: StringName = _active_audio_channel
+	_active_audio_channel = code
+	if previous != &"":
+		channel_activity_changed.emit(previous, false)
+	if code != &"":
+		channel_activity_changed.emit(code, true)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED:
+		_set_audio_channel(&"")
 
 
 func cancel_attacks() -> void:

@@ -1,6 +1,6 @@
 extends Node
 ## Owns the unlocked portal and suspends the actual world for a lossless return.
-## No global save state: the world retains its completed altars and authored terrain.
+## The world keeps its authored terrain when returning from the arena.
 
 const ENCOUNTER_ID: String = "room_2_river_south"
 const ARENA_PATH: String = "res://scenes/bosses/elemental_golem_arena.tscn"
@@ -35,6 +35,8 @@ func configure(room: Node2D, encounters: Array, pedestals: Array) -> void:
 		for candidate: Node2D in pedestals:
 			if candidate.position.distance_to(center) < 2.0: pedestal = candidate
 	encounter.connect("cleared",unlock)
+	if bool(encounter.get("has_cleared_once")):
+		unlock()
 
 
 func unlock() -> void:
