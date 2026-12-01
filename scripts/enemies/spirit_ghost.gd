@@ -11,6 +11,7 @@ const FRAMES: Array[Texture2D] = [
 	preload("res://assets/enemies/spirit/normal/spirit_ghost_move_04.png"),
 ]
 const BODY_RADIUS: float = 7.0
+const FINISHING_RAY: Script = preload("res://scripts/combat/effects/enemy_finishing_ray.gd")
 const HURT_CENTER: Vector2 = Vector2(0, -7)
 static var _texture_centers: Dictionary[Texture2D, Vector2] = {}
 var remains_system: Node2D = null
@@ -143,6 +144,8 @@ func get_visual_center_of_mass() -> Vector2:
 
 func _disappear(killed: bool) -> void:
 	dying = true
+	if killed:
+		FINISHING_RAY.play(self, _sprite, finishing_color())
 	if killed and is_instance_valid(remains_system):
 		# Emit before changing pose/velocity and before the encounter can finish itself.
 		_emit_remains()
@@ -155,7 +158,7 @@ func _disappear(killed: bool) -> void:
 		died.emit(self)
 	else:
 		consumed.emit(self)
-	# Small native sprite fade; no spawn markers, counters or death beams.
+	# Keep the native fade and remains after the finisher.
 	var fade: Tween = create_tween()
 	if killed and hit_pose_hold > 0.0:
 		fade.tween_interval(hit_pose_hold)
@@ -165,3 +168,7 @@ func _disappear(killed: bool) -> void:
 
 func _emit_remains() -> void:
 	remains_system.call("emit_spirit", get_visual_center_of_mass(), global_position, last_hit_direction, velocity + hit_velocity)
+
+
+func finishing_color() -> Color:
+	return Color("#bac9cd")

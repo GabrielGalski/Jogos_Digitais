@@ -10,6 +10,17 @@ const ELITE_VOICES: int = 3
 const HORDE_RANGE: float = 240.0
 const ELITE_RANGE: float = 340.0
 const DUCK_DB: float = -6.0
+const CUE_REFERENCES: Dictionary[StringName, StringName] = {
+	&"beholder": &"lizard_monk", &"imp": &"batilisk", &"creature": &"skeleton",
+	&"shadow": &"ghost", &"spider": &"goblin", &"toad": &"bogslium",
+	&"minotaur": &"skeleton", &"golem_boss": &"lizard_monk",
+	&"vampire_boss": &"ghost", &"dragon_boss": &"batilisk",
+}
+const CUE_PITCH: Dictionary[StringName, float] = {
+	&"beholder": 0.88, &"imp": 1.19, &"creature": 0.86,
+	&"shadow": 0.91, &"spider": 1.20, &"toad": 0.86,
+	&"minotaur": 0.76, &"golem_boss": 0.73, &"vampire_boss": 0.89, &"dragon_boss": 0.67,
+}
 
 const FAMILIES: Dictionary[StringName, StringName] = {
 	&"goblin": &"melee",
@@ -75,6 +86,8 @@ class Cue:
 	var level_db: float
 	var window: float
 	var group: StringName
+	var pitch: float = 1.0
+	var boss: bool = false
 
 class Voice:
 	var speaker: AudioStreamPlayer2D
@@ -111,25 +124,30 @@ func cancel() -> void:
 
 
 func queue_horde(species: StringName, event: Event, point: Vector2, damage: float = 0.0) -> void:
-	if not is_instance_valid(listener) or not SOUNDS.has(species):
+	var reference: StringName = CUE_REFERENCES.get(species, species)
+	if not is_instance_valid(listener) or not SOUNDS.has(reference):
 		return
+	var boss: bool = String(species).ends_with("_boss")
+	var radius: float = ELITE_RANGE if boss else HORDE_RANGE
 	var distance: float = listener.global_position.distance_to(point)
-	if distance >= HORDE_RANGE:
+	if distance >= radius:
 		return
-	var family: StringName = FAMILIES[species]
+	var family: StringName = FAMILIES[reference]
 	# Give damage feedback one readable voice at the player, even when families overlap.
 	var group: StringName = &"player_hit" if event == Event.HIT_PLAYER else StringName("%s/%d" % [family, event])
 	if _time < float(_allowed_at.get(group, 0.0)):
 		return
-	var priority: float = PRIORITIES[event] + (1.0 - distance / HORDE_RANGE) + minf(damage, 18.0) * 0.08
+	var priority: float = PRIORITIES[event] + (1.0 - distance / radius) + minf(damage, 18.0) * 0.08
 	var current: Cue = _pending.get(group) as Cue
 	if current != null and current.priority >= priority:
 		return
 	var cue: Cue = Cue.new()
-	cue.stream = SOUNDS[species][event] as AudioStream
+	cue.stream = SOUNDS[reference][event] as AudioStream
+	cue.pitch = CUE_PITCH.get(species, 1.0)
+	cue.boss = boss
 	cue.point = point
 	cue.priority = priority
-	cue.level_db = LEVELS[event]
+	cue.level_db = LEVELS[event] + (5.0 if boss else 0.0)
 	cue.group = group
 	# The monk's second shot is scheduled 180 ms after the first.
 	cue.window = 0.21 if event == Event.ATTACK and family == &"supernatural" else WINDOWS[event]
@@ -176,8 +194,9 @@ func _physics_process(delta: float) -> void:
 	_pending.clear()
 	cues.sort_custom(func(left: Cue, right: Cue) -> bool: return left.priority > right.priority)
 	for cue: Cue in cues:
-		if _play(cue, _horde, HORDE_VOICES, HORDE_BUS, HORDE_RANGE, _duck_db):
-			_allowed_at[cue.group] = _time + maxf(cue.window, cue.stream.get_length())
+		var played: bool = _play(cue, _elites, ELITE_VOICES, ELITE_BUS, ELITE_RANGE, 0.0) if cue.boss else _play(cue, _horde, HORDE_VOICES, HORDE_BUS, HORDE_RANGE, _duck_db)
+		if played:
+			_allowed_at[cue.group] = _time + maxf(cue.window, cue.stream.get_length() / cue.pitch)
 
 
 func _play(cue: Cue, pool: Array[Voice], limit: int, bus: StringName, radius: float, duck_db: float) -> bool:
@@ -203,8 +222,9 @@ func _play(cue: Cue, pool: Array[Voice], limit: int, bus: StringName, radius: fl
 		slot = quietest
 	slot.priority = cue.priority
 	slot.level_db = cue.level_db
-	slot.remaining = cue.stream.get_length()
+	slot.remaining = cue.stream.get_length() / cue.pitch
 	slot.speaker.stream = cue.stream
+	slot.speaker.pitch_scale = cue.pitch
 	slot.speaker.global_position = cue.point
 	slot.speaker.volume_db = cue.level_db + duck_db
 	slot.speaker.play()

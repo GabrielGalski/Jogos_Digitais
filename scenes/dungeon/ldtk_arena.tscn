@@ -8,7 +8,7 @@
 
 [node name="LdtkArena" type="Node2D" unique_id=277080450]
 script = ExtResource("1_arena")
-level_name = "Room_1"
+level_name = "Room_0"
 automatic_water = false
 lighting_profile = ExtResource("2_mnk7g")
 lighting_setups = ExtResource("3_ikurx")

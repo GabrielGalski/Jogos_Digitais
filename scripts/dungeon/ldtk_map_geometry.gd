@@ -68,7 +68,8 @@ func _add_tile(tile: Dictionary, layer: Dictionary, source_id: int) -> void:
 	var origin: Vector2 = pixel
 	var bounds_pixel: Vector2 = pixel
 	var source_path: String = str(definition.get("relPath", ""))
-	var solid_prop: bool = source_path.ends_with("/stones.png") or source_path.ends_with("/trees_base.png")
+	var ruined_column: bool = source_path.ends_with("/columns.png")
+	var solid_prop: bool = ruined_column or source_path.ends_with("/stones.png") or source_path.ends_with("/trees_base.png")
 	var semantic_source: Vector2i = source
 	var decoration_stamp: Rect2i = _decoration_stamp(source_path, source)
 	if decoration_stamp.has_area():
@@ -148,6 +149,7 @@ func _add_tile(tile: Dictionary, layer: Dictionary, source_id: int) -> void:
 		node.add_to_group("ldtk_map_volumes")
 		_units[key] = {"node": node, "kind": kind, "origin": origin, "bounds": Rect2(bounds_pixel + Vector2(used.position), Vector2(used.size)),
 			"solid_prop": solid_prop,
+			"ruined_column": ruined_column,
 			"support_y": origin.y + decoration_stamp.size.y - (decoration_stamp.size.y / 3.0),
 			"support_painted": false, "painted": []}
 	var unit: Dictionary = _units[key]
@@ -223,6 +225,8 @@ func _finish_unit(unit: Dictionary) -> void:
 	if bool(unit.solid_prop) and bool(unit.support_painted):
 		var base_width: float = maxf(2.0, roundf(bounds.size.x * 0.82))
 		var base_depth: float = maxf(2.0, roundf(bounds.size.y * 0.60))
+		if bool(unit.ruined_column):
+			base_depth = minf(base_depth, 12.0)
 		var base: Rect2 = Rect2(roundf(bounds.get_center().x - base_width * 0.5), baseline - base_depth, base_width, base_depth)
 		var solid: StaticBody2D = VEGETATION.add_lower_body(node, base, unit.painted, _prop_shapes)
 		if solid != null:

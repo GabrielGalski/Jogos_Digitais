@@ -73,9 +73,9 @@ func _input(event: InputEvent) -> void:
 	if key == null or not key.pressed or key.echo:
 		return
 	match key.physical_keycode if key.physical_keycode != 0 else key.keycode:
-		KEY_R:
+		KEY_R, KEY_TAB:
 			queue_free()
-		KEY_ESCAPE:
+		KEY_BACKSPACE:
 			if _video != null and _video.visible:
 				_stop_video()
 			else:
@@ -220,7 +220,7 @@ func _show_page() -> void:
 	_card.configure(card)
 	_card_view.render_target_update_mode = SubViewport.UPDATE_ONCE
 	var rewards: Node = get_node("/root/BoosterRewards")
-	_card_finish.set_shader_parameter("owned", int(rewards.call("count", card.card_id)) > 0)
+	_card_finish.set_shader_parameter("owned", bool(rewards.call("owns", card)))
 	_title.text = card.display_name
 	var title_size: int = 31
 	while FONT.get_string_size(_title.text, HORIZONTAL_ALIGNMENT_LEFT, -1, title_size).x > _title.size.x - 4.0:

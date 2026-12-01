@@ -1,7 +1,7 @@
 extends Node2D
 
 const MAP_PATH: String = "res://monster_booster.ldtk"
-const LEVEL_NAME: String = "RoomTemplate_30x16"
+const LEVEL_NAME: String = "Room_0"
 const PLAYER_SCENE: PackedScene = preload("res://scenes/player.tscn")
 const GAMEPLAY_KIT: Script = preload("res://scripts/combat/player_gameplay_kit.gd")
 const TILE_SIZE: int = 16
@@ -10,6 +10,7 @@ const LEVEL_COMPOSITION: Script = preload("res://scripts/dungeon/ldtk_level_comp
 const GAMEPLAY: Script = preload("res://scripts/dungeon/ldtk_gameplay.gd")
 const TEXTURE_SOURCE: Script = preload("res://scripts/dungeon/ldtk_texture_source.gd")
 const LEAVES: Script = preload("res://scripts/dungeon/ldtk_leaves.gd")
+const FALLING_LEAVES: Script = preload("res://scripts/visual/falling_leaves.gd")
 const TREES: Script = preload("res://scripts/dungeon/ldtk_trees.gd")
 const VEGETATION: Script = preload("res://scripts/dungeon/ldtk_vegetation.gd")
 const BRIDGES: Script = preload("res://scripts/dungeon/ldtk_bridges.gd")
@@ -17,7 +18,6 @@ const CLIFF_COLLISIONS: Script = preload("res://scripts/dungeon/ldtk_cliff_colli
 const TREE_SHADOWS: Script = preload("res://scripts/visual/tree_shadows.gd")
 const BORDERS: Script = preload("res://scripts/dungeon/ldtk_borders.gd")
 const LAMPS: Script = preload("res://scripts/dungeon/ldtk_lamps.gd")
-const AMBIENT_AREAS: Script = preload("res://scripts/dungeon/ldtk_ambient_areas.gd")
 const WATER_AREAS: Script = preload("res://scripts/dungeon/ldtk_water_areas.gd")
 const WATER_SURFACE: Script = preload("res://scripts/visual/water_surface.gd")
 const WATER_TERRAIN: Script = preload("res://scripts/dungeon/ldtk_water_terrain.gd")
@@ -30,14 +30,10 @@ const WARPS: Script = preload("res://scripts/dungeon/ldtk_warps.gd")
 const WARP_TRANSITION: Script = preload("res://scripts/visual/warp_transition.gd")
 const SPIRIT_HORDES: Script = preload("res://scripts/dungeon/ldtk_spirit_hordes.gd")
 const HORDE_ENCOUNTER: Script = preload("res://scripts/dungeon/spirit_horde_encounter.gd")
-const INSECT_ZONES: Script = preload("res://scripts/dungeon/insect_zones.gd")
-const FLYING_EYE_ZONES: Script = preload("res://scripts/dungeon/flying_eye_zones.gd")
+const EXPLORATION: Script = preload("res://scripts/enemies/exploration_encounters.gd")
 const BIOME_HABITATS: Script = preload("res://scripts/dungeon/ldtk_enemy_habitats.gd")
-const FLYING_SKULL_ZONES: Script = preload("res://scripts/dungeon/flying_skull_zones.gd")
-const SLIME_ZONES: Script = preload("res://scripts/dungeon/slime_zones.gd")
 const ENEMY_REMAINS: Script = preload("res://scripts/visual/enemy_remains.gd")
 const HORDE_PEDESTALS: Script = preload("res://scripts/dungeon/ldtk_horde_pedestals.gd")
-const CARD_TRADERS: Script = preload("res://scripts/dungeon/ldtk_card_traders.gd")
 const OPEN_WORLD_PEDESTAL_SCALE: float = 1.5
 const FINAL_PORTAL: Script = preload("res://scripts/dungeon/final_portal.gd")
 const TRADING_MERCHANT: Script = preload("res://scripts/dungeon/trading_merchant.gd")
@@ -72,9 +68,6 @@ var entry_player_state: Dictionary = {}
 @export_range(0.2,3.0,0.05) var warp_departure_duration: float = 0.4
 @export var map_path: String = MAP_PATH
 @export var level_name: String = LEVEL_NAME
-@export var insect_spawns_enabled: bool = false
-@export var flying_eye_spawns_enabled: bool = true
-@export_enum("Monocromatico", "Cobre e gelo", "Casca clara") var insect_palette_variant: int = 0
 @export var automatic_water: bool = true
 @export var water_profile: WaterProfile = preload("res://resources/visual/water/sea.tres")
 @export var shore_foam_enabled: bool = true
@@ -105,7 +98,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var key: InputEventKey = event as InputEventKey
 	if key == null or not key.pressed or key.echo:
 		return
-	if key.keycode == KEY_R or key.physical_keycode == KEY_R:
+	var code: Key = key.physical_keycode if key.physical_keycode != KEY_NONE else key.keycode
+	if code == KEY_R or (code == KEY_TAB and level_name == "Room_2"):
 		if open_card_collection():
 			get_viewport().set_input_as_handled()
 		return
@@ -150,13 +144,13 @@ func _process(delta: float) -> void:
 		var player: Player = get_node_or_null("Nox") as Player
 		if player != null and not player.dead:
 			var skipped: bool = false
-			if level_name == "Room_1":
+			if level_name == LEVEL_NAME:
 				for encounter: Node2D in get_node("SpiritHordes").get("encounters"):
 					if int(encounter.get("defeated_count")) < int(encounter.get("kill_target")):
 						encounter.call("skip_to_completion")
 						skipped = true
 			if not skipped:
-				_jump_to_scene(JUMPER.ASTERION_SCENE if level_name == "Room_1" else JUMPER.SPIRIT_SCENE)
+				_jump_to_scene(JUMPER.ASTERION_SCENE if level_name == LEVEL_NAME else JUMPER.SPIRIT_SCENE)
 	_texture_refresh_remaining -= delta
 	if _texture_refresh_remaining <= 0.0:
 		_texture_refresh_remaining = 0.3
@@ -168,7 +162,7 @@ func request_scene_jump() -> void:
 		return
 	var player: Player = get_node_or_null("Nox") as Player
 	if player != null and player.dead:
-		get_node("/root/SceneJumper").call("travel_to_scene", self, JUMPER.ASTERION_SCENE if level_name == "Room_1" else JUMPER.SPIRIT_SCENE)
+		get_node("/root/SceneJumper").call("travel_to_scene", self, JUMPER.ASTERION_SCENE if level_name == LEVEL_NAME else JUMPER.SPIRIT_SCENE)
 		return
 	if entry_complete:
 		for encounter: Node2D in get_node("SpiritHordes").get("encounters"):
@@ -217,12 +211,9 @@ func _ready() -> void:
 	pedestals.name = "HordePedestals"
 	add_child(pedestals)
 	pedestals.call("build", _level_layers, get_node("Nox"), hordes.get("encounters"), _terrain_and_warp_height)
-	var traders: Node2D = CARD_TRADERS.new() as Node2D
-	traders.name = "CardTraders"
-	add_child(traders)
-	traders.call("build", _level_layers, get_node("Nox"), _terrain_and_warp_height)
 	if level_name == "Room_2":
 		DRAGON_ENCOUNTER.build(_level_layers, get_node("Nox") as Player, is_ground_surface_point, _terrain_and_warp_height, self)
+		_add_falling_leaves(get_node("Nox") as Player, hordes.get("encounters"))
 		var boss_journey: Node = ELEMENTAL_BOSS_JOURNEY.new()
 		boss_journey.name = "ElementalBossJourney"
 		add_child(boss_journey)
@@ -231,21 +222,8 @@ func _ready() -> void:
 		final_portal.name = "FinalPortal"
 		add_child(final_portal)
 		final_portal.call("configure", self, _level_layers, hordes.get("encounters"))
-		_build_merchants(pedestals.get("pedestals"), allowed_cells)
-	var ambient_enemies: Node2D = FLYING_EYE_ZONES.new() as Node2D
-	ambient_enemies.name = "FlyingEyeZones"
-	add_child(ambient_enemies)
-	if flying_eye_spawns_enabled:
-		ambient_enemies.call("configure", _level_layers, get_node("Nox"), _gameplay, allowed_cells, is_ground_surface_point, _terrain_and_warp_height, hordes.get("encounters"))
-	else:
-		ambient_enemies.set_physics_process(false)
-	if insect_spawns_enabled:
-		var insects: Node2D = INSECT_ZONES.new() as Node2D
-		insects.name = "InsectZones"
-		insects.set("palette_variant", insect_palette_variant)
-		add_child(insects)
-		insects.call("configure", _level_layers, get_node("Nox"), _gameplay, allowed_cells, is_ground_surface_point, _terrain_and_warp_height, hordes.get("encounters"), remains)
-	if level_name == "Room_2": _add_biome_enemies(allowed_cells, hordes, remains)
+		var merchants: Array[Node2D] = _build_merchants(pedestals.get("pedestals"), allowed_cells)
+		_add_exploration_enemies(allowed_cells, remains, pedestals.get("pedestals"), final_portal, merchants)
 	if lighting_profile != null:
 		var lighting: CanvasLayer = ROOM_LIGHTING.new() as CanvasLayer
 		lighting.name = "RoomLighting"
@@ -259,7 +237,34 @@ func _ready() -> void:
 		_fade_in()
 
 
-func _build_merchants(pedestals: Array, allowed_cells: Dictionary) -> void:
+func _add_falling_leaves(player: Player, encounters: Array[Node2D]) -> void:
+	var exclusions: Array[Rect2] = []
+	var dragon: Node2D = get_node_or_null("DragonEncounter") as Node2D
+	if dragon != null:
+		var encounter: Rect2 = dragon.get("encounter_bounds") as Rect2
+		exclusions.append(Rect2(to_local(encounter.position), encounter.size))
+	for layer: Dictionary in _level_layers:
+		if layer.get("__identifier", "") != "Floor_Castle":
+			continue
+		var tiles: Array = layer.get("gridTiles", [])
+		if tiles.is_empty():
+			continue
+		var pixel: Array = tiles[0].px
+		var point: Vector2 = Vector2(float(pixel[0]), float(pixel[1])) + Vector2(
+			float(layer.get("__pxTotalOffsetX", 0)), float(layer.get("__pxTotalOffsetY", 0)))
+		for area: Dictionary in _elevation.get("areas"):
+			var rect: Rect2 = area.rect
+			if rect.has_point(point):
+				exclusions.append(rect)
+		break
+	var leaves: Node2D = FALLING_LEAVES.new() as Node2D
+	leaves.name = "FallingLeaves"
+	leaves.call("configure", player, encounters, is_ground_surface_point, _floor_bounds, _level_layers, exclusions)
+	add_child(leaves)
+
+
+func _build_merchants(pedestals: Array, allowed_cells: Dictionary) -> Array[Node2D]:
+	var merchants: Array[Node2D] = []
 	for layer: Dictionary in _level_layers:
 		if not bool(layer.get("visible", true)):
 			continue
@@ -282,24 +287,38 @@ func _build_merchants(pedestals: Array, allowed_cells: Dictionary) -> void:
 			merchant.position = Vector2(float(pixel[0]), float(pixel[1])) + offset
 			add_child(merchant)
 			merchant.configure(get_node("Nox"), self, pedestals, allowed_cells, _terrain_and_warp_height(merchant.global_position))
+			merchants.append(merchant)
+	return merchants
 
 
-func _add_biome_enemies(allowed: Dictionary, hordes: Node2D, remains: Node2D) -> void:
-	var habitats: RefCounted = BIOME_HABITATS.new() as RefCounted
+func _add_exploration_enemies(allowed: Dictionary, remains: Node2D, pedestals: Array,
+		final_portal: Node2D, merchants: Array[Node2D]) -> void:
+	var exploration: EXPLORATION = EXPLORATION.new()
+	exploration.name = "ExplorationEncounters"
+	exploration.subject = get_node("Nox") as Player
+	exploration.ground_query = is_ground_surface_point
+	exploration.height_query = _terrain_and_warp_height
+	exploration.allowed = allowed
+	exploration.remains = remains
+	exploration.gameplay = _gameplay
+	exploration.dragon = get_node_or_null("DragonEncounter") as Node2D
+	exploration.safe_circles[final_portal] = EXPLORATION.FINAL_WARP_RADIUS
+	for pedestal: Node2D in pedestals:
+		exploration.safe_circles[pedestal] = EXPLORATION.PEDESTAL_RADIUS
+	for merchant: Node2D in merchants:
+		exploration.safe_circles[merchant] = EXPLORATION.MERCHANT_RADIUS
+	var habitats: RefCounted = BIOME_HABITATS.new()
 	var contour: RefCounted = _river_contour.get("contour") as RefCounted if _river_contour != null else null
-	habitats.call("configure", self, _level_layers, contour, is_ground_surface_point, _terrain_and_warp_height)
-	var skulls: Node2D = FLYING_SKULL_ZONES.new() as Node2D
-	skulls.name = "FlyingSkullZones"
-	skulls.set("habitats", habitats)
-	add_child(skulls)
-	skulls.call("configure", _level_layers, get_node("Nox"), _gameplay, allowed, is_ground_surface_point, _terrain_and_warp_height, hordes.get("encounters"))
-	var slimes: Node2D = SLIME_ZONES.new() as Node2D
-	slimes.name = "SlimeZones"
-	slimes.set("habitats", habitats)
-	slimes.set("remains_system", remains)
-	add_child(slimes)
-	slimes.call("configure", _level_layers, get_node("Nox"), _gameplay, habitats.call("slime_cells") as Dictionary,
-		Callable(habitats, "slime_support"), Callable(habitats, "slime_height"), hordes.get("encounters"))
+	habitats.call("configure", self, _level_layers, contour, is_ground_surface_point)
+	exploration.habitats = habitats
+	exploration.plaza = Vector2.INF
+	for gate: Node2D in _warps.get("gates"):
+		var config: Dictionary = gate.get("data")
+		if bool(config.get("Central", false)):
+			exploration.plaza = gate.global_position
+			exploration.safe_circles[gate] = EXPLORATION.PLAZA_RADIUS
+			break
+	add_child(exploration)
 
 
 func _build_ldtk_level() -> bool:
@@ -380,6 +399,7 @@ func _build_ldtk_level() -> bool:
 		if BRIDGES.is_bridge_decoration(layer_name):
 			continue
 		var is_floor: bool = layer_name == "Floor" or layer_name.begins_with("Floor_")
+		var castle_decoration: bool = layer_name in ["Floor_CastleDirt", "Floor_CastleStone"]
 		var project_ramps: bool = layer_name not in ["Floor_Paths", "Floor_Grass", "Floor_GrassBorders"]
 		if layer_name.begins_with("Walls") or layer_name.begins_with("Objects") or layer_name in ["Borders", "Barriers", "Fences"]:
 			continue
@@ -410,11 +430,12 @@ func _build_ldtk_level() -> bool:
 			if is_floor and bool(_gameplay.call("is_gap_cell", cell)):
 				continue
 			if is_floor:
-				_floor_cells[cell] = true
-				_min_cell.x = mini(_min_cell.x, cell.x)
-				_min_cell.y = mini(_min_cell.y, cell.y)
-				_max_cell.x = maxi(_max_cell.x, cell.x)
-				_max_cell.y = maxi(_max_cell.y, cell.y)
+				if not castle_decoration:
+					_floor_cells[cell] = true
+					_min_cell.x = mini(_min_cell.x, cell.x)
+					_min_cell.y = mini(_min_cell.y, cell.y)
+					_max_cell.x = maxi(_max_cell.x, cell.x)
+					_max_cell.y = maxi(_max_cell.y, cell.y)
 				# The contour's opaque interior replaces the square Floor artwork.
 				# Keep its logical support, but let transparent edge pixels reveal water.
 				if rim_replacements.has(cell):
@@ -444,7 +465,7 @@ func _build_ldtk_level() -> bool:
 				tile_layer.z_index = _layer_z_index(layer_name) + depth
 				tile_layer.position = Vector2(float(layer.get("pxOffsetX", 0)), float(layer.get("pxOffsetY", 0)) - raised)
 				map_root.add_child(tile_layer)
-				if is_floor or layer_name in ["TerrainStairs", "TerrainFaces", "TerrainCliffRim", "WaterBanks", "GroundBase"]:
+				if is_floor or layer_name in ["TerrainStairs", "TerrainFaces", "CastleRampTransitions", "TerrainCliffRim", "WaterBanks", "GroundBase"]:
 					ground_surfaces.append(tile_layer)
 				layer_nodes[render_key] = tile_layer
 			var flip_flags: int = 0
@@ -515,10 +536,6 @@ func _build_ldtk_level() -> bool:
 		tree_shadows.name = "TreeShadows"
 		add_child(tree_shadows)
 		tree_shadows.call("configure", trees.call("shadow_descriptions"))
-	var ambient: Node2D = AMBIENT_AREAS.new() as Node2D
-	ambient.name = "AmbientAreas"
-	add_child(ambient)
-	ambient.call("configure", layers, _textures)
 	if automatic_water:
 		var terrain: RefCounted = WATER_TERRAIN.new()
 		var background: Node2D = WATER_BACKGROUND.new() as Node2D
@@ -626,6 +643,9 @@ func _layer_z_index(layer_name: String) -> int:
 		"Floor_Grass": return -19
 		"Floor_GrassBorders": return -17
 		"Floor_StonePaths": return -17
+		"Floor_CastleDirt": return -16
+		"CastleRampTransitions": return -16
+		"Floor_CastleStone": return -15
 		"Floor_Paths": return -18
 		"Floor_WarpPlaza": return -18
 		"Floor_Pit": return -15
@@ -844,16 +864,6 @@ func _begin_warp_travel(gate: Node2D) -> void:
 	_start_warp_departure()
 
 
-func travel_inside_room(gate: Node2D, destination: Vector2) -> void:
-	if _travel_busy or not is_instance_valid(gate) or not bool(gate.call("can_interact")):
-		return
-	if not destination.is_finite() or not is_ground_surface_point(destination):
-		return
-	_pending_route = {"map_path": map_path, "level_name": level_name,
-		"arrival_warp": arrival_warp_id, "spawn": to_local(destination) - Vector2(0, 3)}
-	_start_warp_departure()
-
-
 func _start_warp_departure() -> void:
 	_travel_busy = true
 	entry_complete = false
@@ -932,7 +942,7 @@ func _travel_to_scene(player: Player, scene_path: String) -> void:
 
 
 func _restart_from_beginning() -> void:
-	# Recreate the actual main scene: no health, cards, conditions or timers survive.
+	# Return to the title screen, where the player can choose another run.
 	var main_path: String = str(ProjectSettings.get_setting("application/run/main_scene"))
 	var packed: PackedScene = load(main_path) as PackedScene
 	if packed == null:
