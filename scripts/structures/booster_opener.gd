@@ -16,6 +16,7 @@ const MIN_REWARD_EFFECT_SCALE: float = 0.36
 @export var action_prompt_enabled: bool = true
 @export var click_interaction_enabled: bool = false
 @export var show_reward_from_distance: bool = false
+var show_reward_while_locked: bool = false
 @export_range(32.0, 128.0, 1.0) var activation_radius: float = 68.0
 @export_range(0.0, 32.0, 1.0) var proximity_hysteresis: float = 14.0
 @export_range(0.3, 2.0, 0.05) var opening_duration: float = 1.05
@@ -36,9 +37,7 @@ var _body_bounds: Rect2
 var _reward_effect_scale: float = 1.0
 var _on_platform: bool = false
 var minimum_render_depth: int = RenderingServer.CANVAS_ITEM_Z_MIN
-var _presented: bool = true
 var _awaiting_clearance: bool = false
-var _appearance: Tween = null
 var _core_light: PointLight2D = null
 var _rim_light: PointLight2D = null
 
@@ -125,32 +124,18 @@ func fit_on_platform(target_width: float, surface_anchor: Vector2, projected_hei
 	z_as_relative = false
 
 
-func appear_on_platform() -> void:
-	_presented = false
-	defer_platform_collision()
-	var rest_position: Vector2 = _visuals.position
-	_visuals.position.y += 8.0
-	_visuals.modulate.a = 0.0
-	_appearance = create_tween().set_parallel(true)
-	_appearance.tween_property(_visuals, "position", rest_position, 0.32).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	_appearance.tween_property(_visuals, "modulate:a", 1.0, 0.22)
-	_appearance.chain().tween_callback(_finish_appearance)
-
 func defer_platform_collision() -> void:
 	_awaiting_clearance = true
 	_collider.disabled = true
 
-func _finish_appearance() -> void:
-	_presented = true
-
-
 func _physics_process(_delta: float) -> void:
 	_update_platform_collision_and_depth()
-	var available: bool = interaction_enabled and _presented and is_instance_valid(_player) and not _player.dead and not _player.intro_locked
+	var available: bool = interaction_enabled and is_instance_valid(_player) and not _player.dead and not _player.intro_locked
 	var radius: float = activation_radius + (proximity_hysteresis if _nearby else 0.0)
 	var inside: bool = available and _player.surface_world_position().distance_to(_visuals.to_global(aperture_center)) <= radius
 	_nearby = inside
-	var should_open: bool = available and (show_reward_from_distance or inside)
+	var reveal_during_cutscene: bool = show_reward_while_locked and interaction_enabled and is_instance_valid(_player) and _player.intro_locked and not _player.dead
+	var should_open: bool = reveal_during_cutscene or (available and (show_reward_from_distance or inside))
 	if should_open != (state in [&"opening", &"opened"]):
 		_transition_to(should_open)
 	_action.call("set_available", inside and action_prompt_enabled and state == &"opened")
@@ -223,21 +208,6 @@ func interact() -> void:
 	_pulse_tween = create_tween()
 	_pulse_tween.tween_property(self, "_interaction_pulse", 0.0, 0.65).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	interacted.emit()
-
-
-func reset_preview() -> void:
-	if _transition != null and _transition.is_valid():
-		_transition.kill()
-	if _pulse_tween != null and _pulse_tween.is_valid():
-		_pulse_tween.kill()
-	_nearby = false
-	state = &"closed"
-	open_amount = 0.0
-	_interaction_pulse = 0.0
-	interaction_count = 0
-	_elapsed = 0.0
-	_action.call("set_available", false)
-	_apply_visuals()
 
 
 func _transition_to(should_open: bool) -> void:

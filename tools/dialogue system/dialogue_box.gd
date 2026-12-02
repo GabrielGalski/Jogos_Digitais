@@ -24,6 +24,8 @@ static var _cursor_visibility: Dictionary[int, bool] = {}
 @export var advance_physical_key: Key = KEY_E
 @export var voice_interval_characters: int = 2
 @export var punctuation_pauses_enabled: bool = true
+@export var centered_lesson: bool = false
+@export var allow_manual_close: bool = false
 
 @onready var interface_root: Control = $Interface
 @onready var dialogue_row: HBoxContainer = $Interface/SafeArea/Layout/DialogueRow
@@ -46,9 +48,64 @@ var _punctuation_pause_remaining: float = 0.0
 var _voice_character_counter: int = 0
 var _choice_buttons: Array[Button] = []
 var _choice_indices: Array[int] = []
+var _choice_footer: HBoxContainer
+var _choice_hint: Label
+var _body_min_height: float
+var _content: VBoxContainer
+var _inner_frame: PanelContainer
+var _speech_frame_style: StyleBox
+var _choice_frame_style: StyleBoxFlat
 
 
 func _ready() -> void:
+	if centered_lesson:
+		var layout: VBoxContainer = $Interface/SafeArea/Layout
+		layout.get_node("TopSpacer").hide()
+		layout.alignment = BoxContainer.ALIGNMENT_CENTER
+		dialogue_row.custom_minimum_size.y = 160.0
+		body_text.add_theme_font_size_override("normal_font_size", 18)
+		body_text.add_theme_font_size_override("bold_font_size", 20)
+		body_text.add_theme_constant_override("line_separation", 4)
+	_body_min_height = body_text.custom_minimum_size.y
+	if allow_manual_close:
+		var close_button: Button = Button.new()
+		close_button.name = "CloseDialogue"
+		close_button.text = "×"
+		close_button.tooltip_text = "Encerrar [Backspace]"
+		close_button.focus_mode = Control.FOCUS_NONE
+		close_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		close_button.add_theme_font_size_override("font_size", 12)
+		close_button.add_theme_stylebox_override("normal", _choice_style(Color.TRANSPARENT))
+		close_button.add_theme_stylebox_override("hover", _choice_style(Color(0.75, 0.57, 0.83, 0.28)))
+		close_button.pressed.connect(close_dialogue)
+		name_label.add_child(close_button)
+		close_button.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
+		close_button.offset_left = -22.0
+	_content = body_text.get_parent() as VBoxContainer
+	_inner_frame = _content.get_parent().get_parent() as PanelContainer
+	_speech_frame_style = _inner_frame.get_theme_stylebox("panel")
+	_choice_frame_style = _speech_frame_style.duplicate() as StyleBoxFlat
+	_choice_frame_style.content_margin_top = 1.0
+	_choice_frame_style.content_margin_bottom = 1.0
+	(continue_row.find_child("Key") as Label).text = "[E] Continuar"
+	_choice_footer = HBoxContainer.new()
+	_choice_footer.hide()
+	continue_row.get_parent().add_child(_choice_footer)
+	_choice_hint = Label.new()
+	_choice_hint.text = "↑ ↓   [E] Selecionar"
+	_choice_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_choice_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_choice_hint.add_theme_font_size_override("font_size", 10)
+	_choice_footer.add_child(_choice_hint)
+	var bar: VScrollBar = choices_scroll.get_v_scroll_bar()
+	var track: StyleBoxFlat = _choice_style(Color("#25182e"))
+	track.content_margin_left = 3.0
+	track.content_margin_right = 3.0
+	bar.add_theme_stylebox_override("scroll", track)
+	bar.add_theme_stylebox_override("scroll_focus", track)
+	bar.add_theme_stylebox_override("grabber", _choice_style(Color("#725071")))
+	bar.add_theme_stylebox_override("grabber_highlight", _choice_style(Color("#a575aa")))
+	bar.add_theme_stylebox_override("grabber_pressed", _choice_style(Color("#ba90c4")))
 	interface_root.resized.connect(_update_dialogue_width)
 	var scrollbar: VScrollBar = body_text.get_v_scroll_bar()
 	scrollbar.changed.connect(_update_body_scrollbar.bind(scrollbar))
@@ -138,7 +195,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not key_event.pressed or key_event.echo:
 		return
 	var handled: bool = false
-	if key_event.physical_keycode == advance_physical_key or key_event.keycode == advance_physical_key:
+	if allow_manual_close and (key_event.physical_keycode == KEY_BACKSPACE or key_event.keycode == KEY_BACKSPACE):
+		close_dialogue()
+		handled = true
+	elif key_event.physical_keycode == advance_physical_key or key_event.keycode == advance_physical_key:
 		advance()
 		handled = true
 	elif _awaiting_choice and _is_up_key(key_event):
@@ -223,6 +283,10 @@ func _show_choices() -> void:
 	_awaiting_choice = true
 	_selected_choice = 0
 	choices_scroll.show()
+	_choice_footer.show()
+	body_text.custom_minimum_size.y = 14.0
+	_content.add_theme_constant_override("separation", 0)
+	_inner_frame.add_theme_stylebox_override("panel", _choice_frame_style)
 	choices_scroll.scroll_vertical = 0
 	var normal: StyleBoxFlat = _choice_style(Color.TRANSPARENT)
 	var hover: StyleBoxFlat = _choice_style(Color(0.75, 0.57, 0.83, 0.28))
@@ -232,9 +296,9 @@ func _show_choices() -> void:
 		if choice == null:
 			continue
 		var button: Button = Button.new()
-		button.text = choice.text
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		if not choice.in_footer:
+			button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		button.focus_mode = Control.FOCUS_NONE
 		button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		button.add_theme_font_size_override("font_size", 12)
@@ -242,19 +306,41 @@ func _show_choices() -> void:
 		button.add_theme_color_override("font_outline_color", Color.BLACK)
 		button.add_theme_color_override("font_hover_color", CHOICE_SELECTED_COLOR)
 		button.add_theme_color_override("font_pressed_color", CHOICE_SELECTED_COLOR)
-		button.add_theme_stylebox_override("normal", normal)
-		button.add_theme_stylebox_override("hover", hover)
-		button.add_theme_stylebox_override("pressed", pressed)
-		button.mouse_entered.connect(_highlight_choice.bind(_choice_buttons.size()))
+		var padding: float = 6.0 if choice.detail.is_empty() else 73.0
+		for state: String in ["normal", "hover", "pressed"]:
+			var style: StyleBoxFlat = (normal if state == "normal" else hover if state == "hover" else pressed).duplicate() as StyleBoxFlat
+			style.content_margin_right = padding
+			button.add_theme_stylebox_override(state, style)
+		button.gui_input.connect(_choice_pointer_input.bind(_choice_buttons.size()))
 		button.pressed.connect(_click_choice.bind(_choice_buttons.size()))
-		choices_container.add_child(button)
+		var parent: Control = _choice_footer if choice.in_footer else choices_container
+		parent.add_child(button)
+		if choice.in_footer:
+			_choice_footer.move_child(button, 0)
+		if not choice.detail.is_empty():
+			var price: Label = Label.new()
+			price.text = choice.detail
+			price.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			price.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			price.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			price.add_theme_font_size_override("font_size", 11)
+			button.add_child(price)
+			price.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
+			price.offset_left = -70.0
+			price.offset_right = -6.0
+		if choice.prefer_initial_focus:
+			_selected_choice = _choice_buttons.size()
 		_choice_buttons.append(button)
 		_choice_indices.append(choice_index)
 	if _choice_buttons.is_empty():
 		_awaiting_choice = false
 		choices_scroll.hide()
+		_choice_footer.hide()
 		continue_row.show()
 		return
+	var rows: int = choices_container.get_child_count()
+	choices_scroll.visible = rows > 0
+	choices_scroll.custom_minimum_size.y = 17.0 if rows == 1 else 34.0
 	_refresh_choices()
 
 
@@ -272,12 +358,18 @@ func _move_choice(direction: int) -> void:
 	if _choice_buttons.is_empty():
 		return
 	_highlight_choice(wrapi(_selected_choice + direction, 0, _choice_buttons.size()))
-	choices_scroll.ensure_control_visible(_choice_buttons[_selected_choice])
+	if _choice_buttons[_selected_choice].get_parent() == choices_container:
+		choices_scroll.ensure_control_visible(_choice_buttons[_selected_choice])
 
 
 func _highlight_choice(index: int) -> void:
 	_selected_choice = index
 	_refresh_choices()
+
+
+func _choice_pointer_input(event: InputEvent, index: int) -> void:
+	if event is InputEventMouseMotion and index != _selected_choice:
+		_highlight_choice(index)
 
 
 func _click_choice(index: int) -> void:
@@ -287,8 +379,16 @@ func _click_choice(index: int) -> void:
 
 func _refresh_choices() -> void:
 	for index: int in range(_choice_buttons.size()):
-		var color: Color = CHOICE_SELECTED_COLOR if index == _selected_choice else CHOICE_COLOR
-		_choice_buttons[index].add_theme_color_override("font_color", color)
+		var button: Button = _choice_buttons[index]
+		var selected: bool = index == _selected_choice
+		var choice: DialogueChoice = _line.choices[_choice_indices[index]]
+		var shortcut: String = " [Backspace]" if allow_manual_close and choice.in_footer and choice.next_line_index == END_DIALOGUE else ""
+		button.text = ("▸ " if selected else "    ") + choice.text + shortcut
+		button.add_theme_color_override("font_color", CHOICE_SELECTED_COLOR if selected else CHOICE_COLOR)
+		var tint: Color = Color(0.75, 0.57, 0.83, 0.28) if selected else Color.TRANSPARENT
+		for state: String in ["normal", "hover"]:
+			var style: StyleBoxFlat = button.get_theme_stylebox(state) as StyleBoxFlat
+			style.bg_color = tint
 
 
 func _confirm_choice() -> void:
@@ -322,9 +422,13 @@ func _emit_line_event() -> void:
 
 func _clear_choices() -> void:
 	choices_scroll.hide()
+	_choice_footer.hide()
+	body_text.custom_minimum_size.y = _body_min_height
+	_content.add_theme_constant_override("separation", 2)
+	_inner_frame.add_theme_stylebox_override("panel", _speech_frame_style)
 	for button: Button in _choice_buttons:
 		button.queue_free()
-		choices_container.remove_child(button)
+		button.get_parent().remove_child(button)
 	_choice_buttons.clear()
 	_choice_indices.clear()
 
@@ -394,4 +498,4 @@ func _is_down_key(event: InputEventKey) -> bool:
 
 func _update_dialogue_width() -> void:
 	var available_width: float = maxf(0.0, interface_root.size.x - 24.0)
-	dialogue_row.custom_minimum_size.x = minf(720.0, available_width * 0.78)
+	dialogue_row.custom_minimum_size.x = minf(720.0, available_width * (0.9 if centered_lesson else 0.78))

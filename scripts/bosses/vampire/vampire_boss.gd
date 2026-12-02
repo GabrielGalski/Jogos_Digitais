@@ -26,6 +26,9 @@ const CLONE_SPEED: float = 345.0
 const CLONE_RADIUS: float = 6.0
 const CLONE_DAMAGE: int = 12
 const VISUAL_SCALE: float = 1.35
+const SFX: Script = preload("res://scripts/audio/horde_audio.gd")
+var _sfx: SFX
+
 const VISUAL_OFFSET: Vector2 = Vector2(0, -15)
 
 enum Phase { WAITING, OPENING, SERPENTS, CLEAR_SERPENTS, WARNING, CHARGING, SMOKE, RECOVERY, FINISHED }
@@ -78,6 +81,9 @@ func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_player_shape = _player.get_node("CollisionShape2D") as CollisionShape2D
 	_player_capsule = _player_shape.shape as CapsuleShape2D
+	_sfx = SFX.new()
+	_sfx.listener = _player
+	add_child(_sfx)
 	_frames = ART.build_frames()
 	_warning_frames = MARKER.marker_frames(get_tree(), true)
 	_sprite = AnimatedSprite2D.new()
@@ -174,6 +180,7 @@ func _begin_serpents() -> void:
 
 
 func _fire_serpents(volley: int) -> void:
+	_sfx.queue_horde(&"vampire_boss", SFX.Event.ATTACK, global_position)
 	# Offset each salvo and fix its aim at release. The snakes never home afterward.
 	var aim: Vector2 = global_position.direction_to(_player.global_position)
 	if aim.is_zero_approx():
@@ -192,6 +199,7 @@ func _fire_serpents(volley: int) -> void:
 		serpent.set("damage", 6)
 		serpent.set("remaining", 2.8)
 		serpent.position = _attacks.to_local(global_position + aim * 16.0 + Vector2(0, -6))
+		serpent.connect("player_hit", _sfx.player_hit.bind(&"vampire_boss"))
 		_attacks.add_child(serpent)
 
 
@@ -244,6 +252,7 @@ func _start_charge() -> void:
 		lane.warning = null
 		lane.sprite.show()
 		lane.sprite.play(StringName("run_" + ART.facing(lane.direction)))
+	_sfx.queue_horde(&"vampire_boss", SFX.Event.ATTACK, global_position)
 	_enter(Phase.CHARGING)
 
 
@@ -266,7 +275,10 @@ func _advance_copies(delta: float) -> void:
 				to_global(lane.direction * end) - _previous_feet.lerp(feet, end_fraction), Vector2.ZERO,
 				CLONE_RADIUS + _player_capsule.radius, _player_capsule.height * 0.5 - _player_capsule.radius)
 			if not sweep.is_empty():
+				var before: float = _player.health
 				lane.hit_player = _player.receive_projectile_damage(CLONE_DAMAGE, self)
+				if lane.hit_player:
+					_sfx.player_hit(_player.surface_world_position(), before - _player.health, &"vampire_boss")
 		if end >= lane.distance:
 			lane.arrived = true
 			lane.sprite.modulate = Color(1.0, 0.83, 0.93, 0.78)
@@ -328,6 +340,8 @@ func take_damage(amount: float) -> void:
 	if health <= 0.0:
 		stop_attacks()
 		_play("death")
+		_sfx.queue_horde(&"vampire_boss", SFX.Event.DEATH, global_position)
+		preload("res://scripts/combat/effects/enemy_finishing_ray.gd").play(self, _sprite, Color("#bb4f3c"))
 		defeated.emit()
 	elif phase in [Phase.CLEAR_SERPENTS, Phase.RECOVERY] and String(_sprite.animation).begins_with("idle"):
 		_play("hurt")

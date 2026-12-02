@@ -61,9 +61,6 @@ func _ready() -> void:
 	shooter = player.get_node("BoosterShooter") as Node2D
 	shooter.set("effects", effects)
 	shooter.set("projectiles", projectiles)
-	shooter.set("projectile_presentation", null)
-	shooter.set("use_m01_projectile", true)
-	shooter.set("projectile_obstacle_mask", 1)
 	var loadout: CardLoadout = (shooter.get("initial_loadout") as CardLoadout).duplicate(true) as CardLoadout
 	loadout.manifestation = TUTORIAL_M01
 	var rewards: Node = get_node("/root/BoosterRewards")

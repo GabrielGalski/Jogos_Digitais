@@ -228,6 +228,11 @@ func _update_floor_height(delta: float, immediate: bool = false) -> void:
 		var visual: Node2D = get_node_or_null(child_name) as Node2D
 		if visual != null:
 			visual.position += shift
+	if immediate and not shift.is_zero_approx():
+		var camera: Camera2D = $Camera2D
+		if not camera.top_level and camera.has_meta(&"owns_combat_camera_feedback"):
+			# Teleport and respawn reset smoothing before the camera rig's next frame.
+			camera.position += shift
 
 
 func is_dashing() -> bool:
@@ -324,10 +329,6 @@ func _spawn_dash_trail() -> void:
 	var fade_trail: Tween = trail.create_tween()
 	fade_trail.tween_property(trail, "modulate:a", 0.0, 0.22)
 	fade_trail.tween_callback(trail.queue_free)
-
-
-func set_movement_bounds(bounds: Rect2) -> void:
-	movement_bounds = bounds
 
 
 func set_respawn_position(point: Vector2) -> void:

@@ -6,7 +6,14 @@ signal combat_changed
 const ORB = preload("res://scripts/bosses/dragon/dragon_orb.gd")
 const METEOR = preload("res://scripts/bosses/dragon/dragon_meteor.gd")
 const HUD: PackedScene = preload("res://scenes/ui/asterion_boss_bar.tscn")
+const SFX: Script = preload("res://scripts/audio/horde_audio.gd")
+var _sfx: SFX
+
 const REWARD_PEDESTAL: Script = preload("res://scripts/bosses/dragon/dragon_reward_pedestal.gd")
+const CUTSCENE: Script = preload("res://scripts/bosses/boss_cutscene.gd")
+var _reward_pedestal: REWARD_PEDESTAL
+var _cutscene: CUTSCENE
+const FINISHING_RAY: Script = preload("res://scripts/combat/effects/enemy_finishing_ray.gd")
 const FRAMES: Array[Texture2D] = [
 	preload("res://assets/enemies/dragon/dragon1.png"),
 	preload("res://assets/enemies/dragon/dragon2.png"),
@@ -116,10 +123,11 @@ static func build(layers: Array, subject: Player, is_ground: Callable, terrain_h
 	if not bool(is_ground.call(reward_world_point)):
 		push_warning("Room_2: DragonRewardPedestal precisa ficar no piso jogável.")
 		return
-	var pedestal: Node2D = REWARD_PEDESTAL.new() as Node2D
+	var pedestal: REWARD_PEDESTAL = REWARD_PEDESTAL.new()
 	pedestal.name = "DragonRewardPedestal"
 	world.add_child(pedestal)
-	pedestal.call("configure", subject, dragon, reward_anchor, float(terrain_height.call(reward_world_point)))
+	pedestal.configure(subject, reward_anchor, float(terrain_height.call(reward_world_point)))
+	dragon._reward_pedestal = pedestal
 
 
 func _ready() -> void:
@@ -129,6 +137,12 @@ func _ready() -> void:
 	collision_mask = 1
 	_home = global_position
 	_progress = get_node("/root/DragonProgress")
+	_sfx = SFX.new()
+	_sfx.listener = player
+	add_child(_sfx)
+	_cutscene = CUTSCENE.new()
+	add_child(_cutscene)
+	_cutscene.bind(player)
 	_random.randomize()
 
 	_body_shape = CollisionShape2D.new()
@@ -248,6 +262,8 @@ func _spawn_orb(direction: Vector2, speed: float) -> void:
 	shot.encounter_bounds = encounter_bounds
 	shot.height_query = terrain_height_query
 	shot._visual_height = _ground_height
+	_sfx.queue_horde(&"dragon_boss", SFX.Event.ATTACK, _orb_origin())
+	shot.player_hit.connect(_sfx.player_hit.bind(&"dragon_boss"))
 	_shots.add_child(shot)
 
 
@@ -377,6 +393,8 @@ func _spawn_meteor(point: Vector2, flight_time: float, aimed: bool) -> void:
 	meteor.aimed = aimed
 	meteor.fall_time = flight_time
 	meteor.ground_height = _height_at(point)
+	meteor.impact_sound.connect(func(at: Vector2) -> void: _sfx.queue_horde(&"dragon_boss", SFX.Event.ATTACK, at))
+	meteor.player_hit.connect(_sfx.player_hit.bind(&"dragon_boss"))
 	_shots.add_child(meteor)
 
 
@@ -423,6 +441,8 @@ func _reset_encounter() -> void:
 	_altitude = 0.0
 	_health_bar.value = health
 	_bar.hide()
+	FINISHING_RAY.reset(self)
+	_sprite.modulate = Color.WHITE
 	_sprite.show()
 	combat_changed.emit()
 
@@ -446,10 +466,17 @@ func _defeat() -> void:
 	_clear_attacks()
 	_enable_body(false)
 	_bar.hide()
-	_sprite.hide()
+	_sfx.queue_horde(&"dragon_boss", SFX.Event.DEATH, global_position)
+	FINISHING_RAY.play(self, _sprite, Color("#7b234c"))
+	var fade: Tween = create_tween()
+	fade.tween_property(_sprite, "modulate:a", 0.0, 0.18)
+	fade.tween_callback(_sprite.hide)
 	_progress.call("record_defeat")
 	combat_changed.emit()
 	queue_redraw()
+	if is_instance_valid(_reward_pedestal):
+		var spot: Vector2 = _reward_pedestal.global_position - Vector2(0, float(terrain_height_query.call(_reward_pedestal.global_position)))
+		await _cutscene.play_victory(_sprite.global_position, spot, _reward_pedestal.reveal)
 
 
 func is_alive() -> bool:

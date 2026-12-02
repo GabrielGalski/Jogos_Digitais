@@ -10,13 +10,16 @@ const JUMPER: Script = preload("res://scripts/debug/scene_jumper.gd")
 const WARP_VISUAL: Script = preload("res://scripts/visual/warp_visual.gd")
 const ACTION_PROMPT: Script = preload("res://scripts/visual/world_action_prompt.gd")
 const COLLECTION: Script = preload("res://scripts/cards/card_collection.gd")
+const EXIT_WARP_POSITION: Vector2 = Vector2(0, -99)
 
 var entry_player_state: Dictionary = {}
+@export var test_enemy_health: float = 0.0
 var entrance_complete: bool = false
 var _elemental_jump_requested: bool = false
 var _departing: bool = false
 var _exit_warp: Node2D
 var _exit_prompt: Sprite2D
+var _exit_warp_active: bool = false
 @onready var player: Player = $Mox
 
 
@@ -31,8 +34,6 @@ func _ready() -> void:
 	kit.set("combat_enabled", false)
 	player.add_child(kit)
 	_restore_player_state()
-	kit.get_node("Manifestations").call("select_mutation", -1)
-	player.get_node("BoosterShooter").hide()
 	# Both the standalone arena and LDtk gates put the feet at the platform centre.
 	var entrance: Node2D = get_node("EntranceWarp") as Node2D
 	entrance.z_index = $ThronePath.z_index + 1
@@ -50,10 +51,17 @@ func _ready() -> void:
 	var arrival: CanvasLayer = WARP_TRANSITION.new() as CanvasLayer
 	arrival.name = "WarpTransition"
 	add_child(arrival)
+	if test_enemy_health > 0.0:
+		var boss: Node = get_node("MinotaurChair")
+		boss.set("max_resistance", test_enemy_health)
+		boss.set("health", test_enemy_health)
+		boss.get_node("TutorialEncounter/Horde").set("spawn_health_override", test_enemy_health)
 	arrival.call("play", true, player)
 	await arrival.finished
 	player.intro_locked = false
 	entrance_complete = true
+	var completion: Node = get_node("MinotaurChair/TutorialEncounter").get("completion") as Node
+	completion.call("restore_progress")
 	entrance_finished.emit()
 
 
@@ -74,22 +82,29 @@ func _process(_delta: float) -> void:
 		_elemental_jump_requested = false
 		_depart.call_deferred(JUMPER.ELEMENTAL_SCENE)
 
-func enable_exit_warp() -> void:
+func prepare_exit_warp() -> void:
 	if is_instance_valid(_exit_warp):
 		return
-	get_node("EntranceWarp").queue_free()
 	_exit_warp = WARP_VISUAL.new() as Node2D
 	_exit_warp.name = "ExitWarp"
-	_exit_warp.position = Vector2(0, -99)
+	_exit_warp.position = EXIT_WARP_POSITION
 	_exit_warp.z_index = $ThronePath.z_index + 1
 	add_child(_exit_warp)
+
+
+func enable_exit_warp() -> void:
+	if _exit_warp_active:
+		return
+	prepare_exit_warp()
+	get_node("EntranceWarp").queue_free()
+	_exit_warp_active = true
 	_exit_warp.call("set_active", true)
 	_exit_prompt = ACTION_PROMPT.new() as Sprite2D
 	add_child(_exit_prompt)
 	_exit_prompt.call("configure", _exit_warp.position + Vector2(0, -21))
 
 func _can_leave() -> bool:
-	return is_instance_valid(_exit_warp) and not _departing and not player.dead and not player.intro_locked \
+	return _exit_warp_active and is_instance_valid(_exit_warp) and not _departing and not player.dead and not player.intro_locked \
 		and not player.is_dashing() and bool(_exit_warp.call("supports_feet", _exit_warp.to_local(player.to_global(Vector2(0, 3)))))
 
 func _input(event: InputEvent) -> void:
@@ -105,7 +120,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if key == null or not key.pressed or key.echo:
 		return
 	var code: Key = key.physical_keycode if key.physical_keycode != KEY_NONE else key.keycode
-	if code == KEY_R and open_card_collection():
+	if code == KEY_TAB and open_card_collection():
 		get_viewport().set_input_as_handled()
 
 func open_card_collection() -> bool:
@@ -130,6 +145,8 @@ func _depart(destination: String) -> void:
 	var transition: CanvasLayer = get_node("WarpTransition") as CanvasLayer
 	transition.call("play", false, player)
 	await transition.finished
+	if destination == JUMPER.WORLD_SCENE:
+		player.heal_full()
 	get_node("/root/SceneJumper").call("travel_to_scene", self, destination, player)
 
 

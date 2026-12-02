@@ -73,7 +73,7 @@ func _input(event: InputEvent) -> void:
 	if key == null or not key.pressed or key.echo:
 		return
 	match key.physical_keycode if key.physical_keycode != 0 else key.keycode:
-		KEY_R, KEY_TAB:
+		KEY_TAB:
 			queue_free()
 		KEY_BACKSPACE:
 			if _video != null and _video.visible:

@@ -95,7 +95,12 @@ func _run() -> void:
 	check(arena.get_node("MapVolumes").get_child_count() == 0 and arena.get_node("ForegroundLeaves").get_child_count() == 0 and arena.get_node("Borders").get_child_count() == 0, "Temporarily hidden decoration has no sprites or physical volumes")
 	var cloud_surface: Node = arena.get_node("TerrainCloudShadows")
 	var ground_material: ShaderMaterial = cloud_surface.get("soil_material") as ShaderMaterial
-	check(ground_material != null and float(ground_material.get_shader_parameter(&"cloud_scale")) > 96.0, "Open world enlarges the MonsterShift/Asterion cloud shapes")
+	var asterion_soil: ShaderMaterial = preload("res://resources/visual/tutorial_soil_clouds.tres")
+	check(ground_material != null, "Open world has a ground shadow material")
+	if ground_material != null:
+		for setting: StringName in [&"cloud_scale", &"cloud_velocity", &"shadow_strength"]:
+			check(ground_material.get_shader_parameter(setting) == asterion_soil.get_shader_parameter(setting),
+				"Open world uses Asterion's ground cloud setting: %s" % setting)
 	for ground: TileMapLayer in arena.get_node("LdtkLayers").get_children():
 		if String(ground.name).begins_with("Floor") or String(ground.name).begins_with("Terrain"):
 			var material: ShaderMaterial = ground.material as ShaderMaterial

@@ -55,6 +55,16 @@ func press_key(code: Key) -> void:
 	event.pressed = true
 	root.push_input(event, true)
 
+
+func click_at(point: Vector2) -> void:
+	for pressed: bool in [true, false]:
+		var click: InputEventMouseButton = InputEventMouseButton.new()
+		click.position = point
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = pressed
+		root.push_input(click, true)
+
+
 func cut_pack(viewer: BoosterViewer) -> void:
 	var seal: PackedVector2Array = viewer.call("_seal_points")
 	var axis: Vector2 = (seal[1] - seal[0]).normalized()
@@ -75,19 +85,53 @@ func cut_pack(viewer: BoosterViewer) -> void:
 func _run() -> void:
 	if rendered:
 		root.size = Vector2i(1280, 720)
-	check(str(ProjectSettings.get_setting("application/run/main_scene")) == SceneJumper.SPIRIT_SCENE, "Main scene starts in the ghost tutorial")
+	var main_scene: String = str(ProjectSettings.get_setting("application/run/main_scene"))
+	check(main_scene == "res://scenes/ui/title_menu.tscn", "The project starts at the title menu")
 	var rewards: REWARDS = root.get_node("BoosterRewards")
-	rewards._counts.clear()
-	rewards._pending.clear()
-	rewards._wallet.clear()
-	rewards._ready()
-	check(rewards._counts.size() == 2 and rewards.balance() == 0, "Fresh profile starts with two cards and no coins")
+	rewards.queue_pack(1)
 	check(not bool(WARPS.resolve("res://monster_booster.ldtk", {"TargetScene": "res://../outside.tscn"}).ok), "Scene destination cannot escape the project")
 	check(not bool(WARPS.resolve("res://monster_booster.ldtk", {"TargetScene": "res://scenes/missing.tscn"}).ok), "Missing destinations are rejected before departure")
-	change_scene_to_file("res://scenes/dungeon/ldtk_arena.tscn")
+	change_scene_to_file(main_scene)
 	await process_frame
 	await process_frame
+	var title: Node = current_scene
+	var resume: Button = title.find_child("Continue", true, false) as Button
+	var start: Button = title.find_child("NewGame", true, false) as Button
+	var video: VideoStreamPlayer = title.find_child("PlazaCapture", true, false) as VideoStreamPlayer
+	check(resume.disabled and start.has_focus(), "The menu focuses New Game and reserves Continue for future saves")
+	check(video.loop and video.is_playing(), "The menu uses a looping game capture")
+	if rendered:
+		check(await wait_until(func() -> bool: return video.stream_position > 0.2), "The plaza video advances while the menu is displayed")
+	await capture("title_menu")
+	for pressed: bool in [true, false]:
+		var accept: InputEventKey = InputEventKey.new()
+		accept.keycode = KEY_ENTER
+		accept.physical_keycode = KEY_ENTER
+		accept.pressed = pressed
+		root.push_input(accept, true)
+	await process_frame
+	await process_frame
+	var slot: Button = title.find_child("Slot1", true, false) as Button
+	check(slot != null and title.find_child("Slot3", true, false) != null, "New Game lists three save slots")
+	await capture("save_slots")
+	slot.pressed.emit()
+	var name_input: LineEdit
+	for field: Node in title.find_children("*", "LineEdit", true, false):
+		name_input = field as LineEdit
+		break
+	check(name_input != null, "A new save requires a name")
+	name_input.text = "Regressão Asterion"
+	await capture("save_name")
+	(title.find_child("CreateSave", true, false) as Button).pressed.emit()
+	check(await wait_until(func() -> bool:
+		return current_scene != null and current_scene.scene_file_path == "res://scenes/dungeon/ghost_tutorial_start.tscn"
+	), "Creating a named slot reaches the ghost room")
 	var room: Node2D = current_scene as Node2D
+	if room == null or room.scene_file_path != "res://scenes/dungeon/ghost_tutorial_start.tscn":
+		check(false, "New Game navigates to the ghost tutorial")
+		quit(1)
+		return
+	check(rewards._counts.size() == 2 and rewards.pending_count() == 0 and rewards.balance() == 0, "New Game starts a clean run with two cards")
 	check(await wait_until(func() -> bool: return bool(room.get("entry_complete"))), "Room_1 arrival completes")
 	var player: Player = room.get_node("Nox") as Player
 	var gate: Node2D = null
@@ -100,17 +144,30 @@ func _run() -> void:
 		return
 	check(not bool(gate.call("can_travel")), "Room_1 exit still requires the spirit horde clear condition")
 	var ghosts: Node = room.get_node("SpiritHordes").get("encounters")[0]
+	var spirit_profile: Resource = ghosts.get("profile") as Resource
+	check(int(ghosts.get("kill_target")) == 26 and spirit_profile.get("initial_pack") == 8
+		and spirit_profile.get("maximum_alive") == 16 and spirit_profile.call("health") == 3.0,
+		"The ghost tutorial preserves fragile spirits in a smaller horde")
 	var pedestal: Node2D = room.get_node("HordePedestals").get("pedestals")[0]
+	var arrival_gate: Node2D = room.get("_arrival_gate") as Node2D
+	check(arrival_gate != null and player.position.is_equal_approx(arrival_gate.call("spawn_position")), "New Game enters through the ghost warp")
 	player.global_position = pedestal.global_position
 	player.snap_floor_height()
 	press_key(KEY_E)
 	var controls: DialogueBox = ghosts.get_child(ghosts.get_child_count() - 1) as DialogueBox
 	check(is_instance_valid(controls) and controls.is_dialogue_active() and paused and int(ghosts.get("phase")) == 0, "Ghost pedestal shows controls before spawning")
 	if is_instance_valid(controls):
+		await process_frame
+		await process_frame
+		var viewport_center: Vector2 = root.get_visible_rect().get_center()
+		check(absf(controls.dialogue_row.get_global_rect().get_center().y - viewport_center.y) <= 2.0
+			and controls.body_text.get_theme_font_size("normal_font_size") == 18
+			and controls.body_text.get_content_height() <= controls.body_text.size.y,
+			"Ghost combat instructions use the centered, enlarged lesson")
 		press_key(KEY_E)
 		await process_frame
 		check(not paused and int(ghosts.get("phase")) == 1, "Closing controls starts the ghost encounter")
-	room.get_node("Gameplay").call("set_condition", "spirit_horde_1_clear", true)
+	ghosts.call("skip_to_completion")
 	player.position = gate.call("spawn_position") as Vector2
 	player.health = 30.0
 	var old_runtime: CardCombatRuntime = player.get_node("BoosterShooter").get("card_runtime") as CardCombatRuntime
@@ -190,9 +247,9 @@ func _run() -> void:
 	await finish_dialogue(box)
 	check(rewards._counts.size() == 3 and rewards.owns(FURY_HEART) and rewards._pending.is_empty(), "Surrender grants only Coração de Fúria")
 	check(rewards.balance() == 0, "Asterion and his minotaurs award no coins")
-	press_key(KEY_R)
-	check(paused and has_group(&"card_table_modal"), "R opens the collection in the tutorial")
-	press_key(KEY_R)
+	press_key(KEY_TAB)
+	check(paused and has_group(&"card_table_modal"), "Tab opens the collection in the tutorial")
+	press_key(KEY_TAB)
 	await process_frame
 	press_key(KEY_I)
 	var menu: Node = get_first_node_in_group(&"card_table_modal")
@@ -221,46 +278,110 @@ func _run() -> void:
 	await capture("pedestal_cutscene")
 	await finish_dialogue(box)
 	check(await wait_until(func() -> bool: return not player.intro_locked), "Camera returns control to Nox")
-	check(rewards._pending.size() == 3 and rewards.pending_count() == 0, "The three packs are reserved at Asterion's pedestal")
-	check(rewards._pending.map(func(pack: Dictionary) -> int: return int(pack.volume)) == [1, 2, 3], "One randomly generated pack per starter volume")
+	check(rewards._pending.size() == 1 and rewards.has_asterion_pack() and rewards.pending_count() == 0, "One pack is reserved at Asterion's pedestal")
+	check(int(rewards._pending[0].volume) in [1, 2, 3], "Asterion's pack is drawn from the starter volumes")
 	var opener: Node2D = arena.get_node("AsterionBoosterPedestal")
 	player.global_position = opener.global_position + Vector2(0, 20)
 	check(await wait_until(func() -> bool: return bool(opener.call("can_interact"))), "Nox can use the risen pedestal")
 	check(opener.z_index > (arena.get_node("ThronePath") as TileMapLayer).z_index, "Opener is drawn above the trail while Nox is below it")
 	press_key(KEY_E)
-	check((box.get("_sequence") as DialogueSequence).sequence_id == &"asterion_opening_lesson", "First use presents the opening tutorial")
-	await capture("opening_lesson")
-	press_key(KEY_E)
-	await process_frame
-	check(box.current_line_index() == 1, "E advances the opening tutorial before opening the viewer")
-	box.reveal_current_line()
-	press_key(KEY_E)
-	check(await wait_until(func() -> bool: return arena.has_node("PendingPack")), "Opening lesson leads to the real viewer")
-	var pending: CanvasLayer = arena.get_node_or_null("PendingPack") as CanvasLayer
-	check(pending != null, "E at the pedestal opens the actual booster viewer")
+	check(await wait_until(func() -> bool: return arena.has_node("BoosterTable")), "The first interaction opens the shared table")
+	var pending: CanvasLayer = arena.get_node_or_null("BoosterTable") as CanvasLayer
 	if pending == null:
 		quit(1)
 		return
-	press_key(KEY_ESCAPE)
+	check(is_instance_valid(pending.get("_opening_lesson")) and paused and not box.is_dialogue_active(),
+		"The opening tutorial is displayed over the table")
+	await capture("opening_lesson")
+	press_key(KEY_E)
+	await process_frame
+	check(not is_instance_valid(pending.get("_opening_lesson")) and paused,
+		"E dismisses only the lesson and leaves the table open")
+	press_key(KEY_BACKSPACE)
 	await process_frame
 	await process_frame
-	check(arena.has_node("EntranceWarp") and not arena.has_node("ExitWarp") and rewards._pending.size() == 3, "Cancelling leaves the pack at the pedestal")
+	check(arena.has_node("EntranceWarp") and not arena.has_node("ExitWarp") and rewards.has_asterion_pack() and not box.is_dialogue_active(), "Cancelling preserves the pack and keeps the farewell locked")
 	check(await wait_until(func() -> bool: return bool(opener.call("can_interact"))), "Pedestal accepts a retry after cancelling")
 	press_key(KEY_E)
-	pending = arena.get_node_or_null("PendingPack") as CanvasLayer
+	pending = arena.get_node_or_null("BoosterTable") as CanvasLayer
 	if pending == null:
 		check(false, "Retry opens the same pending pack")
 		quit(1)
 		return
-	var viewer: BoosterViewer = pending.get_child(0) as BoosterViewer
+	var pieces: Array = pending.get("_items") as Array
+	var pack_id: String = pieces[0].id
+	var expected: Array[CardDefinition] = rewards.table_pack_cards(pack_id)
+	var before_open: Dictionary = rewards._counts.duplicate()
+	pending.call("_focus_pack", pieces[0])
+	var viewer: BoosterViewer = pending.get("_viewer") as BoosterViewer
 	await process_frame
 	cut_pack(viewer)
-	check(await wait_until(func() -> bool: return viewer.booster_state == BoosterViewer.BoosterState.CARDS), "Cutting shows the randomly drawn cards")
-	check(arena.has_node("EntranceWarp") and not arena.has_node("ExitWarp"), "Warp switches after the viewer closes")
-	press_key(KEY_SPACE)
-	check(await wait_until(func() -> bool: return arena.has_node("ExitWarp") and not arena.has_node("EntranceWarp")), "Exit warp replaces the entrance after opening one pack")
+	var viewer_ref: WeakRef = weakref(viewer)
+	check(await wait_until(func() -> bool: return viewer.booster_state == BoosterViewer.BoosterState.CARDS),
+		"Cutting leaves the three cards stacked")
+	var stack: BoosterCardStack = viewer.card_stack
+	check(stack.reveal_step == 1 and stack.cards.size() == 3 and not stack.cards[0].is_face_down()
+		and stack.cards[1].is_face_down() and stack.cards[2].is_face_down(),
+		"The first card is already face up and the remaining pair is concealed")
+	await capture("booster_first_card")
+	press_key(KEY_ESCAPE)
+	var pause_menu: CanvasLayer = root.get_node("PauseMenu") as CanvasLayer
+	check(pause_menu.visible and viewer.visible and stack.reveal_step == 1, "Escape pauses even during a booster reveal")
+	check(viewer.process_mode == Node.PROCESS_MODE_DISABLED, "The booster cannot accept input under the pause menu")
+	await capture("pause_menu")
+	press_key(KEY_ESCAPE)
+	check(not pause_menu.visible and paused and viewer.visible, "Resuming preserves the booster table's previous pause")
+	press_key(KEY_BACKSPACE)
+	check(viewer.visible and stack.reveal_step == 1, "Backspace cannot skip the reveal")
+	for index: int in range(1, 3):
+		var top: CardFace = stack.cards[index - 1]
+		click_at(top.get_global_transform_with_canvas().origin)
+		check(stack.reveal_step == index + 1, "One click reveals exactly one card")
+		for card_index: int in range(3):
+			check(stack.cards[card_index].is_face_down() == (card_index > index), "Only cards reached in the draw order show their face")
+		check(stack.target_positions[index] == Vector2.ZERO, "The newly revealed card stays in the center")
+		check(stack.target_positions[0].x > 0.0, "The first card slides to the right on the first click")
+		if index == 2:
+			check(stack.target_positions[1].x < 0.0, "The second card slides to the left on the second click")
+		await create_timer(0.16).timeout
+	await capture("booster_revealed")
+	check(await wait_until(func() -> bool: return viewer_ref.get_ref() == null), "The final card is revealed without a third click")
+	check(rewards._pending.is_empty() and not box.is_dialogue_active(), "The farewell waits for the player to leave the table")
+	await create_timer(0.45).timeout
+	await capture("booster_ordered")
+	pieces = pending.get("_items") as Array
+	check(pieces.size() == expected.size() and expected.size() == 3, "The table displays all three rewards")
+	if pieces.size() == 3 and expected.size() == 3:
+		for index: int in range(3):
+			check(pieces[index].card == expected[index], "The table retains the drawn cards")
+		check(pieces[1].sprite.position.x < pieces[2].sprite.position.x and pieces[2].sprite.position.x < pieces[0].sprite.position.x,
+			"The table preserves the final positions of the reveal")
+		var selected: Sprite2D = pieces[2].sprite
+		click_at(selected.get_global_transform_with_canvas().origin)
+		var inspected: CardFace = pending.get("_inspection") as CardFace
+		check(inspected != null and inspected.get("_title").text == expected[2].display_name, "Click enlarges only the chosen card")
+		if inspected != null:
+			check(pieces.all(func(piece: Dictionary) -> bool: return piece.sprite.scale.x < inspected.scale.x), "Cards on the table keep their size")
+		press_key(KEY_BACKSPACE)
+	player.global_position = arena.to_global(Vector2(0, 204))
+	player.reset_physics_interpolation()
+	var player_camera: Camera2D = player.get_node("Camera2D") as Camera2D
+	player_camera.reset_smoothing()
+	player_camera.force_update_scroll()
+	var defeated_actor: Node2D = boss.get("actor") as Node2D
+	var viewport: Rect2 = root.get_visible_rect()
+	defeated_actor.global_position = root.get_canvas_transform().affine_inverse() * Vector2(viewport.size.x * 0.5, -96.0)
+	press_key(KEY_BACKSPACE)
+	check(await wait_until(func() -> bool: return box.is_dialogue_active()), "Asterion calls out automatically after the table closes")
+	check((box.get("_sequence") as DialogueSequence).sequence_id == &"asterion_farewell", "The final dialogue has its own sequence")
+	check(root.get_camera_2d() != player_camera and not arena.has_node("ExitWarp"), "The camera goes to offscreen Asterion before showing the exit")
+	await finish_dialogue(box)
+	check(await wait_until(func() -> bool: return arena.has_node("ExitWarp")), "The inactive exit pedestal appears for the cutscene")
+	check(not bool(arena.get("_exit_warp_active")), "The pedestal begins inactive")
+	check(await wait_until(func() -> bool: return bool(completion.get("completed"))), "The warp activates and the camera returns")
+	check(not arena.has_node("EntranceWarp") and bool(arena.get("_exit_warp_active")) and root.get_camera_2d() == player_camera, "The departure warp stays active after the cutscene")
 	var counts: Dictionary = rewards._counts.duplicate()
-	check(rewards._pending.size() == 2 and bool(completion.get("completed")), "Two unopened boosters remain")
+	check(rewards._pending.is_empty(), "Asterion's booster has been opened")
 	var exit_warp: Node2D = arena.get_node("ExitWarp")
 	check(exit_warp.z_index > (arena.get_node("ThronePath") as TileMapLayer).z_index and exit_warp.z_index < player.z_index,
 		"Warp stone renders between the trail and Nox")
@@ -269,6 +390,7 @@ func _run() -> void:
 	await process_frame
 	await capture("standing_on_warp")
 	player.global_position = exit_warp.global_position - Vector2(0, 3)
+	player.health = 21.0
 	check(bool(arena.call("_can_leave")), "Exit warp recognizes Nox standing on its plate")
 	press_key(KEY_E)
 	var arrived: bool = await wait_until(func() -> bool: return current_scene != null and current_scene.scene_file_path == SceneJumper.WORLD_SCENE, 12.0)
@@ -277,9 +399,38 @@ func _run() -> void:
 		quit(1)
 		return
 	var world_player: Player = current_scene.get_node("Nox") as Player
+	check(world_player.health == world_player.max_health, "The tutorial exit starts the open world at full health")
 	var world_runtime: CardCombatRuntime = world_player.get_node("BoosterShooter").get("card_runtime") as CardCombatRuntime
 	check(world_runtime.copy_loadout().mutation.card_id == FURY_HEART.card_id, "Equipped mutation survives the warp")
-	check(rewards._counts == counts and rewards.pending_count() == 2, "World grants no extra cards and keeps unopened boosters")
+	check(rewards._counts == counts and rewards.pending_count() == 0, "World retains the revealed cards without granting extras")
+	for card: CardDefinition in expected:
+		check(rewards.owns(card) and rewards.count(card.card_id) == int(before_open.get(card.card_id, 0)) + 1, "A copy of each reward survived the warp")
+	check(await wait_until(func() -> bool: return not world_player.intro_locked), "World entry finishes before testing the collection")
+	check(bool(current_scene.call("open_card_collection")), "The world can open the real collection")
+	var book: Node = get_first_node_in_group(&"card_table_modal")
+	if book != null:
+		var catalog: Array = book.get("_cards") as Array
+		for card: CardDefinition in expected:
+			var index: int = catalog.find(card)
+			check(index >= 0, "Each obtained card has a collection page")
+			if index >= 0:
+				book.set("_index", index)
+				book.call("_show_page")
+				var finish: ShaderMaterial = book.get("_card_finish") as ShaderMaterial
+				check(bool(finish.get_shader_parameter("owned")), "Each obtained card is unlocked in the world collection")
+		book.queue_free()
+		await process_frame
+	var world_manifestations: Node = world_player.get_node("GameplayKit/Manifestations")
+	check(bool(world_manifestations.call("open_equipment_menu")), "The world can open the equipment menu")
+	var equipment: Node = get_first_node_in_group(&"card_table_modal")
+	if equipment != null:
+		var equipped: Array = equipment.get("_equipped") as Array
+		var available: Array = equipment.get("_available") as Array
+		for card: CardDefinition in expected:
+			var in_slot: bool = equipped.any(func(active: CardDefinition) -> bool: return active != null and active.card_id == card.card_id)
+			check(in_slot or card in available, "The obtained card is available or equipped in the world")
+		equipment.queue_free()
+		await process_frame
 	var new_session: REWARDS = REWARDS.new()
 	root.add_child(new_session)
 	check(new_session._counts.size() == 2 and new_session.pending_count() == 0

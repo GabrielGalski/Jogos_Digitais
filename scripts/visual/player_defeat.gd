@@ -53,6 +53,7 @@ func capture_checkpoint(properties: Dictionary = {}) -> void:
 	var saved_runtime: CardCombatRuntime = CardCombatRuntime.new()
 	if runtime != null and runtime.get("_loadout") != null:
 		saved_runtime.equip((runtime.get("_loadout") as CardLoadout).duplicate(true) as CardLoadout)
+		saved_runtime.dragon_kills = runtime.dragon_kills
 	_checkpoint_state = {"max_health": _player.max_health, "health": _player.max_health,
 		"dash_charges": Player.MAX_DASH_CHARGES, "dash_recovery": 0.0, "cooldown": 0.0,
 		"card_runtime": saved_runtime}
@@ -61,6 +62,8 @@ func capture_checkpoint(properties: Dictionary = {}) -> void:
 func _on_defeated() -> void:
 	if active:
 		return
+	if bool(get_node("/root/RunSaves").call("is_active")):
+		capture_checkpoint(_checkpoint_properties)
 	active = true
 	_previous_scale = Engine.time_scale
 	_previous_pause = get_tree().paused

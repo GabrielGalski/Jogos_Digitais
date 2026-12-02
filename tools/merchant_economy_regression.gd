@@ -78,9 +78,18 @@ func _run() -> void:
 		if rewards.merchant_introduced(&"tin"):
 			break
 	check(rewards.merchant_introduced(&"tin") and rewards.balance() == 1 and stack.visible, "Finishing Tin's introduction grants one coin and reveals the wallet")
-	dialogue.close_dialogue()
+	var plim: AudioStreamPlayer = wallet.get_node("CoinPlim") as AudioStreamPlayer
+	check(plim.stream.resource_path.ends_with("coin_gain.wav") and plim.can_process(), "Coin gain plays in the paused merchant dialogue")
+	dialogue.reveal_current_line()
 	await process_frame
-	check(reticle.visible and gameplay_cursor.visible and Input.mouse_mode == previous_mouse_mode, "Closing dialogue restores the gameplay cursor")
+	await process_frame
+	var footer: HBoxContainer = dialogue.get("_choice_footer") as HBoxContainer
+	var exit_choice: Button = footer.get_child(0) as Button
+	check(exit_choice.text.contains("Encerrar") and exit_choice.size.x >= 72.0, "The exit choice has enough room in the footer")
+	_click(exit_choice)
+	await process_frame
+	check(not paused and reticle.visible and gameplay_cursor.visible and Input.mouse_mode == previous_mouse_mode,
+		"Clicking Encerrar restores gameplay and the gameplay cursor")
 	_press_e()
 	await process_frame
 	dialogue = tin.get("_dialogue")
@@ -91,7 +100,8 @@ func _run() -> void:
 			for entry: int in range(line.choices.size()):
 				if line.choices[entry].event_name == &"tin_replay_intro":
 					await process_frame
-					check(is_equal_approx(dialogue.dialogue_row.size.y, bounds.size.y), "Extra choices do not resize the dialogue box")
+					check(is_equal_approx(dialogue.dialogue_row.size.y, bounds.size.y),
+						"Extra choices do not resize the dialogue box (%s vs %s)" % [dialogue.dialogue_row.size.y, bounds.size.y])
 					var scroll: ScrollContainer = dialogue.choices_scroll
 					var wheel: InputEventMouseButton = InputEventMouseButton.new()
 					wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
@@ -134,8 +144,18 @@ func _run() -> void:
 	check(replay.sequence_id == &"tin_intro_replay" and rewards.balance() == 1, "Tin's introduction is replayable without a second coin")
 	for line: DialogueLine in replay.lines:
 		check(line.event_name != &"tin_intro_delivered", "Replayed introduction never grants coins")
-	dialogue.close_dialogue()
+	var close: Button = dialogue.name_label.get_node("CloseDialogue") as Button
+	_click(close)
 	await process_frame
+	check(not paused and tin.get("_dialogue") == null, "The X can close a revealing line")
+	_press_e()
+	await process_frame
+	var backspace: InputEventKey = InputEventKey.new()
+	backspace.physical_keycode = KEY_BACKSPACE
+	backspace.pressed = true
+	root.push_input(backspace, true)
+	await process_frame
+	check(not paused and tin.get("_dialogue") == null, "Backspace exits a merchant dialogue without navigating the options")
 	var coin: TextureRect = wallet.get("_coin")
 	check(coin.size == Vector2(16, 24) and stack.global_position.x > root.get_visible_rect().size.x * 0.5
 		and stack.global_position.y < 20.0, "Wallet sits in the top right with half-size art")
@@ -173,6 +193,15 @@ func _run() -> void:
 	check(rewards.complete_merchant_intro(&"tan") and rewards.balance() == 2 and rewards.pending_count() == 1,
 		"Talking again does not repeat the gift or introduction coin")
 	_test_trade(rewards)
+	check(plim.stream.resource_path.ends_with("coin_spend.wav"), "Spending uses the descending coin sound")
+	var tab: InputEventKey = InputEventKey.new()
+	tab.physical_keycode = KEY_TAB
+	tab.pressed = true
+	root.push_input(tab, true)
+	check(paused and has_group(&"card_table_modal"), "Tab opens the catalog in the open world")
+	root.push_input(tab, true)
+	await process_frame
+	check(not paused, "Tab closes the catalog")
 	var new_session: REWARDS = REWARDS.new()
 	root.add_child(new_session)
 	check(new_session.balance() == 0 and new_session._counts.size() == 2 and new_session.pending_count() == 0
@@ -219,6 +248,9 @@ func _test_trade(rewards: REWARDS) -> void:
 	offer = requests.offers[0]
 	sold = MARKET.cards_by_code()[offer.code]
 	owned = rewards.count(sold.card_id)
+	if MARKET.protects_last_copy(offer.code) and owned == 1:
+		rewards._counts[sold.card_id] = 2
+		owned = 2
 	check(owned > 0 and rewards.confirm_offer(&"tun", offer.id, owned + 1) == &"changed", "Tun rechecks the number of owned copies")
 	before = rewards.balance()
 	check(rewards.confirm_offer(&"tun", offer.id, owned) == &"ok" and rewards.count(sold.card_id) == owned - 1
@@ -228,6 +260,19 @@ func _test_trade(rewards: REWARDS) -> void:
 	rewards._counts[sold.card_id] = 0
 	before = rewards.balance()
 	check(rewards.confirm_offer(&"tun", offer.id, 1) == &"missing" and rewards.balance() == before, "Missing card leaves the balance intact")
+	for code: StringName in [&"M02", &"I01"]:
+		var special: CardDefinition = MARKET.cards_by_code()[code]
+		var special_offer: Dictionary = {"id": "protected:" + String(code), "code": code, "price": 4}
+		(rewards._wallet.cycles[&"tun"].offers as Array).append(special_offer)
+		rewards._counts[special.card_id] = 1
+		before = rewards.balance()
+		check(rewards.confirm_offer(&"tun", special_offer.id, 2) == &"protected"
+			and rewards.count(special.card_id) == 1 and rewards.balance() == before,
+			"Tun keeps the last %s even if the confirmation expected two copies" % code)
+		rewards._counts[special.card_id] = 2
+		check(rewards.confirm_offer(&"tun", special_offer.id, 2) == &"ok"
+			and rewards.count(special.card_id) == 1 and rewards.balance() == before + 4,
+			"Tun buys an extra %s copy" % code)
 	var booster: Dictionary = rewards.merchant_catalog(&"tan")
 	offer = booster.offers[0]
 	check(int(offer.volume) in MARKET.dark_volumes() and int(offer.price) >= (15 if offer.volume == CATALOG.DRAGON_PACK else 10)
@@ -265,6 +310,16 @@ func _place_test_merchants(world: Node2D) -> void:
 	for name: String in points:
 		var merchant: Node2D = world.get_node_or_null(NodePath(name))
 		check(merchant != null and merchant.position == Vector2(points[name]), "Mercante usa as coordenadas e o offset do LDtk")
+
+
+func _click(button: Button) -> void:
+	var click: InputEventMouseButton = InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.position = button.get_global_rect().get_center()
+	click.pressed = true
+	root.push_input(click, true)
+	click.pressed = false
+	root.push_input(click, true)
 
 
 func _press_e() -> void:

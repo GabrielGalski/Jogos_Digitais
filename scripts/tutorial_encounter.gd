@@ -5,9 +5,9 @@ const COMPLETION: PackedScene = preload("res://scenes/tutorial_completion.tscn")
 const MUSIC: Script = preload("res://scripts/audio/scene_music.gd")
 var _music: MUSIC
 var completion: Node
-@export var weapon_reveal_duration: float = 1.4
+@export var weapon_reveal_duration: float = 0.8
 @export var return_distance: float = 52.0
-@export var roar_minimum_duration: float = 1.2
+@export var roar_minimum_duration: float = 0.55
 @export var armed_dialogue: DialogueSequence = preload("res://resources/dialogue/asterion_armed.tres")
 @export var roar_dialogue: DialogueSequence = preload("res://resources/dialogue/asterion_roar.tres")
 @export var challenge_dialogue: DialogueSequence = preload("res://resources/dialogue/asterion_challenge.tres")
@@ -20,7 +20,6 @@ var return_approach_started: bool = false
 var elite_horde_started: bool = false
 var reveal_time: float = 0.0
 var return_time: float = 0.0
-var skip_requested: bool = false
 var reticle: Sprite2D
 @onready var horde: Node2D = $Horde
 @onready var effects: CombatEffects = $Effects
@@ -59,6 +58,7 @@ func begin_dialogue() -> void:
 		phase = Phase.CHALLENGE
 		weapon.set_combat_enabled(false)
 		hint.hide()
+		_aim_at_asterion()
 		dialogue.start_dialogue(challenge_dialogue)
 	else:
 		dialogue.start_dialogue(boss.intro_dialogue)
@@ -68,8 +68,8 @@ func on_dialogue_finished(sequence_id: StringName) -> void:
 		phase = Phase.REVEAL
 		reveal_time = 0.0
 		boss.enter_weapon_reveal()
+		_aim_at_asterion()
 		weapon.reveal()
-		player.get_node("BoosterShooter").set("cutscene_aim_target", boss.actor.global_position)
 	elif phase == Phase.ARMED_DIALOGUE and sequence_id == armed_dialogue.sequence_id:
 		player.get_node("BoosterShooter").set("cutscene_aim_target", Vector2.INF)
 		phase = Phase.OPENING
@@ -80,18 +80,20 @@ func on_dialogue_finished(sequence_id: StringName) -> void:
 	elif phase == Phase.CHALLENGE and sequence_id == challenge_dialogue.sequence_id:
 		phase = Phase.BOSS
 		_music.play_track(MUSIC.HARD_BOSS, 0.45, MUSIC.HARD_BOSS_PEAK)
+		player.get_node("BoosterShooter").set("cutscene_aim_target", Vector2.INF)
 		player.heal_full()
 		weapon.set_combat_enabled(true)
 		boss._start_from_throne()
+
+func _aim_at_asterion() -> void:
+	var seated_asterion: Node2D = boss.get_node("Asterion") as Node2D
+	player.get_node("BoosterShooter").set("cutscene_aim_target", seated_asterion.global_position)
 
 func _process(delta: float) -> void:
 	if player == null:
 		return
 	if get_tree().paused:
 		return
-	if skip_requested and boss.arena.entrance_complete:
-		skip_requested = false
-		skip_to_boss()
 	if phase == Phase.REVEAL:
 		reveal_time += delta
 		if reveal_time >= weapon_reveal_duration:
@@ -125,25 +127,17 @@ func _on_horde_cleared() -> void:
 	hint.hide()
 	weapon.set_combat_enabled(false)
 	effects.camera_feedback_enabled = false
+	_aim_at_asterion()
 	dialogue.start_dialogue(roar_dialogue)
 
 func _on_boss_jump() -> void:
 	# The boss owns camera shake during its combat loop.
 	effects.camera_feedback_enabled = false
 
-func request_boss_skip() -> bool:
-	if phase >= Phase.BOSS:
-		return false
-	get_tree().paused = false
-	skip_requested = true
-	return true
-
-
 func prepare_scene_jump() -> void:
 	# Prevent delayed dialogue/combat callbacks from starting another tutorial step.
 	phase = Phase.FINISHED
 	_music.fade_out(0.25)
-	skip_requested = false
 	completion.call("_stop_combat")
 	dialogue.close_dialogue()
 	set_process(false)

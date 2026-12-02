@@ -111,10 +111,6 @@ func setup_count() -> int:
 	return _setup_profiles.size()
 
 
-func setup_index() -> int:
-	return _setup_index
-
-
 func setup_name() -> String:
 	return profile.resource_name if profile != null else ""
 

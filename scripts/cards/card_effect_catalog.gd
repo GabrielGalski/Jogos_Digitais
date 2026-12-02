@@ -1,6 +1,7 @@
 extends RefCounted
 
 const STARTER_PACK_COUNT: int = 3
+const BOSS_PACK_COUNT: int = 2
 const DRAGON_PACK: int = 4
 const ELEMENTAL_PACK: int = 5
 const VAMPIRE_PACK: int = 6
@@ -122,12 +123,6 @@ static func art_paths() -> Dictionary[StringName, String]:
 			if ResourceLoader.exists(path):
 				paths[StringName(directory.get_slice(" ", 1))] = path
 	return paths
-
-
-static func art_bounds() -> Rect2:
-	var layout: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://resources/cards/card_art_layout.json")) as Dictionary
-	var bounds: Array = layout["visible_rect"] as Array
-	return Rect2(float(bounds[0]), float(bounds[1]), float(bounds[2]), float(bounds[3]))
 
 
 static func alias(card: CardDefinition) -> StringName:

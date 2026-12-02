@@ -10,11 +10,9 @@ const STACK_POSITIONS: Array[Vector2] = [
 	Vector2(-2.0, 2.0),
 	Vector2(-4.0, 4.0)
 ]
-const SPREAD_POSITIONS: Array[Vector2] = [
-	Vector2(94.0, 0.0),
-	Vector2(-94.0, 0.0),
-	Vector2.ZERO
-]
+const SPREAD_DISTANCE: float = 94.0
+# Final columns in reveal order: right, left, center.
+const FINAL_COLUMNS: Array[int] = [2, 0, 1]
 
 enum CardMode {
 	HIDDEN,
@@ -25,7 +23,7 @@ enum CardMode {
 
 @onready var _slots: Array[CardFace] = [$Card1, $Card2, $Card3]
 
-var cards: Array[Sprite2D] = []
+var cards: Array[CardFace] = []
 var _card_scale: float = 1.0
 var _half_size: Vector2
 var mode := CardMode.HIDDEN
@@ -62,7 +60,8 @@ func begin_reveal() -> void:
 
 
 func finish_reveal() -> void:
-	mode = CardMode.STACKED
+	reveal_step = mini(1, cards.size())
+	mode = CardMode.STACKED if cards.size() > 1 else CardMode.SPREAD
 	set_process(true)
 
 
@@ -81,6 +80,7 @@ func reset_cards() -> void:
 		card.scale = Vector2.ONE * _card_scale
 		card.modulate.a = 1.0
 		card.z_index = 3 - index
+		card.set_face_down(index > 0)
 
 
 func _process(delta: float) -> void:
@@ -97,7 +97,7 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
 			var pointer: Vector2 = get_global_transform_with_canvas().affine_inverse() * event.position
-			if mode == CardMode.STACKED and not cards.is_empty() and _contains_point(cards[reveal_step], pointer):
+			if mode == CardMode.STACKED and not cards.is_empty() and _contains_point(cards[_top_index()], pointer):
 				_advance_stack()
 				get_viewport().set_input_as_handled()
 			elif mode == CardMode.SPREAD:
@@ -122,7 +122,8 @@ func _update_stack(delta: float) -> void:
 	if cards.is_empty():
 		return
 	var pointer := _pointer_position()
-	var visible_card := cards[reveal_step]
+	var top_index: int = _top_index()
+	var visible_card := cards[top_index]
 	var pile_hovered := _contains_point(visible_card, pointer)
 	stack_hover_amount = _damp(stack_hover_amount, 1.0 if pile_hovered else 0.0, 14.0, delta)
 
@@ -131,7 +132,7 @@ func _update_stack(delta: float) -> void:
 
 	for index in cards.size():
 		var card := cards[index]
-		if index < reveal_step:
+		if index != top_index:
 			card.position = _damp_vector(card.position, target_positions[index], 12.0, delta)
 			card.scale = Vector2.ONE * _damp(card.scale.x, _card_scale, 14.0, delta)
 			continue
@@ -142,23 +143,23 @@ func _update_stack(delta: float) -> void:
 
 func _advance_stack() -> void:
 	stack_hover_amount = 0.0
-	card_presented.emit(reveal_step + 1)
-
-	if cards.size() == 3 and reveal_step == 0:
-		target_positions[0] = SPREAD_POSITIONS[0]
-		target_positions[1] = Vector2.ZERO
-		target_positions[2] = Vector2(-2.0, 2.0)
-		reveal_step = 1
-		return
-
-	target_positions = SPREAD_POSITIONS.duplicate()
+	var previous_index: int = _top_index()
+	var offset: float = SPREAD_DISTANCE * (FINAL_COLUMNS[previous_index] - 1)
 	if cards.size() == 2:
-		target_positions = [Vector2(49.0, 0.0), Vector2(-49.0, 0.0)]
-	elif cards.size() == 1:
-		target_positions = [Vector2.ZERO]
-	mode = CardMode.SPREAD
-	for card in cards:
-		card.scale = Vector2.ONE * _card_scale
+		offset *= 0.52
+	target_positions[previous_index] = Vector2(offset, 0.0)
+
+	var card: CardFace = cards[reveal_step]
+	target_positions[reveal_step] = Vector2.ZERO
+	card.set_face_down(false)
+	reveal_step += 1
+	if reveal_step == cards.size():
+		mode = CardMode.SPREAD
+	card_presented.emit(reveal_step)
+
+
+func _top_index() -> int:
+	return reveal_step - 1
 
 
 func _update_spread_cards(delta: float) -> void:

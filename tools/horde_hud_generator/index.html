@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Barra da horda</title>
+  <style>
+    @font-face { font-family: Determination; src: url("../../assets/font/determination.ttf"); }
+    :root { color-scheme: dark; background: #161019; color: #eee0cc; font: 16px system-ui; }
+    main { width: min(960px, 94vw); margin: 24px auto; }
+    h1 { margin: 0 0 14px; font-size: 24px; }
+    .stage { position: relative; container-type: inline-size; aspect-ratio: 16 / 9; background: #46283f url("../../output/capturas-cartaz/mundo-aberto-2026-12-01/02-horda-floresta-leste.png") center / cover; }
+    .stage img { image-rendering: pixelated; position: absolute; pointer-events: none; }
+    #label { position: absolute; top: 7.4%; width: 100%; text-align: center; font: 2.5cqw Determination, monospace; color: #ffe3a0; text-shadow: 0 0.18em #25121f; }
+    nav, #pieces { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+    button, a { font: inherit; color: inherit; background: #302237; border: 1px solid #745a7b; padding: 7px 10px; text-decoration: none; }
+    button { cursor: pointer; }
+  </style>
+  <script src="horde_hud.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>Barra da horda</h1>
+    <div class="stage" aria-label="Prévia da barra no topo central"><span id="label"></span></div>
+    <nav aria-label="Estados da barra">
+      <button data-state="charge">Preparação</button>
+      <button data-state="start">Primeira leva</button>
+      <button data-state="combat">Combate com elite</button>
+      <button id="replay">Reproduzir sequência</button>
+    </nav>
+    <div id="pieces" aria-label="Sprites para baixar"></div>
+  </main>
+</body>
+</html>

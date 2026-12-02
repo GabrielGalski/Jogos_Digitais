@@ -30,12 +30,12 @@ func tick() -> void:
 func scene_at(path: String) -> Node2D:
 	var scene: Node2D = (load(path) as PackedScene).instantiate() as Node2D
 	scene.set("warp_entry_cutscene_enabled", false)
-	scene.set("insect_spawns_enabled", false)
+
 	root.add_child(scene)
 	current_scene = scene
 	while not bool(scene.get("entry_complete")):
 		await process_frame
-	for name: String in ["FlyingSkullZones", "SlimeZones"]:
+	for name: String in ["ExplorationEncounters"]:
 		var zone: Node = scene.get_node_or_null(name)
 		if zone != null:
 			zone.set_physics_process(false)

@@ -21,6 +21,7 @@ var _layers: Array[CanvasLayer] = []
 
 func configure(room: Node2D, encounters: Array, pedestals: Array) -> void:
 	world = room
+	boss_defeated = bool(get_node("/root/BoosterRewards").call("has_progress", &"elemental_defeated"))
 	subject = room.get_node("Nox") as Player
 	for candidate: Node2D in encounters:
 		if str(candidate.get("encounter_id")) == ENCOUNTER_ID: encounter = candidate

@@ -9,7 +9,7 @@ const TYPES: Dictionary = {
 			[preload("res://assets/enemies/open_world_horde/goblin/sprGoblin3.png"), Color("#4D6659"), Color("#E1A845")],
 		],
 		"shot": preload("res://assets/enemies/open_world_horde/goblin/effects/sprAttackSpear.png"),
-		"frames": 4, "reach": 36.0, "travel": 40.0, "speed": 160.0, "interval": 0.65,
+		"frames": 4, "reach": 36.0, "travel": 40.0, "speed": 160.0, "interval": 0.65, "health": 6,
 	},
 	"skeleton": {
 		"role": "melee",
@@ -18,7 +18,7 @@ const TYPES: Dictionary = {
 			[preload("res://assets/enemies/open_world_horde/skeleton/sprSkeleton3.png"), Color("#7E659B"), Color("#63C4CC")],
 		],
 		"shot": preload("res://assets/enemies/open_world_horde/skeleton/effects/sprAttackSwing.png"),
-		"frames": 4, "reach": 28.0, "travel": 32.0, "speed": 160.0, "interval": 0.55,
+		"frames": 4, "reach": 28.0, "travel": 32.0, "speed": 160.0, "interval": 0.55, "health": 15, "heavy": true,
 	},
 	"bogslium": {
 		"role": "support",
@@ -27,7 +27,7 @@ const TYPES: Dictionary = {
 			[preload("res://assets/enemies/open_world_horde/bogslium/sprBogslium3.png"), Color("#4D6659"), Color("#739A70")],
 		],
 		"shot": preload("res://assets/enemies/open_world_horde/bogslium/effects/sprAcidProjectile.png"),
-		"frames": 10, "reach": 104.0, "travel": 132.0, "speed": 83.0, "interval": 0.9,
+		"frames": 10, "reach": 104.0, "travel": 155.0, "speed": 125.0, "interval": 0.9, "health": 9, "glow": Color("#aadf83"),
 	},
 	"ghost": {
 		"role": "support",
@@ -35,7 +35,7 @@ const TYPES: Dictionary = {
 			[preload("res://assets/enemies/open_world_horde/ghost/sprGhost1.png"), Color("#BAC9CD"), Color("#BAC9CD")],
 		],
 		"shot": preload("res://assets/enemies/open_world_horde/ghost/effects/sprGhostOrb.png"),
-		"frames": 8, "reach": 192.0, "travel": 224.0, "speed": 81.0, "interval": 1.15,
+		"frames": 8, "reach": 192.0, "travel": 255.0, "speed": 108.0, "interval": 1.15, "health": 6, "glow": Color("#b1dcf2"),
 	},
 	"lizard_monk": {
 		"role": "support",
@@ -44,7 +44,7 @@ const TYPES: Dictionary = {
 			[preload("res://assets/enemies/open_world_horde/lizard_monk/sprLizardMonk3.png"), Color("#7B234C"), Color("#E1A845")],
 		],
 		"shot": preload("res://assets/enemies/open_world_horde/lizard_monk/effects/sprMagicBolt.png"),
-		"frames": 4, "reach": 152.0, "travel": 182.0, "speed": 150.0, "interval": 1.45,
+		"frames": 4, "reach": 152.0, "travel": 218.0, "speed": 183.0, "interval": 1.45, "health": 9, "glow": Color("#99d7ed"),
 	},
 	"orc_archer": {
 		"role": "ranged",
@@ -53,7 +53,7 @@ const TYPES: Dictionary = {
 			[preload("res://assets/enemies/open_world_horde/orc_archer/sprOrcArcher3.png"), Color("#94AD39"), Color("#B23657")],
 		],
 		"shot": preload("res://assets/enemies/open_world_horde/orc_archer/effects/sprArrow.png"),
-		"frames": 6, "reach": 184.0, "travel": 218.0, "speed": 215.0, "interval": 0.95,
+		"frames": 6, "reach": 184.0, "travel": 235.0, "speed": 245.0, "interval": 0.95, "health": 6, "glow": Color("#ffe5ad"),
 	},
 	"batilisk": {
 		"role": "ranged",
@@ -62,7 +62,7 @@ const TYPES: Dictionary = {
 			[preload("res://assets/enemies/open_world_horde/batilisk/sprBatilisk3.png"), Color("#5C3A6F"), Color("#E47259")],
 		],
 		"shot": preload("res://assets/enemies/open_world_horde/batilisk/effects/sprFirebolt.png"),
-		"frames": 4, "reach": 144.0, "travel": 174.0, "speed": 157.0, "interval": 0.8,
+		"frames": 4, "reach": 144.0, "travel": 205.0, "speed": 195.0, "interval": 0.8, "health": 9, "glow": Color("#ff9d66"),
 	},
 }
 

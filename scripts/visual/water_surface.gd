@@ -144,7 +144,3 @@ func set_elapsed(seconds: float) -> void:
 	elapsed = maxf(seconds, 0.0)
 	for water_material: ShaderMaterial in _materials.values():
 		water_material.set_shader_parameter(&"water_elapsed", elapsed)
-
-
-func material_count() -> int:
-	return _materials.size()

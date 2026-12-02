@@ -97,8 +97,12 @@ func _run() -> void:
 	a.resistance = 3.0
 	b.resistance = 2.0
 	var runtime: CardCombatRuntime = gun.get("card_runtime") as CardCombatRuntime
+	var loadout: CardLoadout = runtime.copy_loadout()
+	loadout.infusion = preload("res://resources/cards/golem_core.tres")
+	gun.call("equip_cards", loadout)
 	var attack: CardAttack = runtime.create_attack()
 	attack.apply_primary_hit(a, a.global_position, Vector2.RIGHT, effects)
+	await create_timer(0.075).timeout
 	check(not a.is_alive() and not b.is_alive() and _rays().size() == 2, "infusion multi-kill: one cut per enemy")
 	await create_timer(0.2).timeout
 	# Boss uses its displaced foot anchor and keeps its defeat animation after the flash.

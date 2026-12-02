@@ -1,5 +1,8 @@
 extends Node2D
 
+signal impact_sound(point: Vector2)
+signal player_hit(point: Vector2, damage: float)
+
 const FALL: Array[Texture2D] = [
 	preload("res://assets/enemies/dragon/meteor/meteor1.png"),
 	preload("res://assets/enemies/dragon/meteor/meteor2.png"),
@@ -59,9 +62,12 @@ func _physics_process(delta: float) -> void:
 			_warning.stop()
 		if allied_impact.is_valid():
 			allied_impact.call(global_position, DAMAGE_RADIUS)
-		elif aimed and is_instance_valid(target) and not target.dead:
-			if target.global_position.distance_squared_to(global_position) <= DAMAGE_RADIUS * DAMAGE_RADIUS:
-				target.receive_projectile_damage(30, source)
+		else:
+			impact_sound.emit(global_position - Vector2(0, ground_height))
+			if aimed and is_instance_valid(target) and not target.dead and target.global_position.distance_squared_to(global_position) <= DAMAGE_RADIUS * DAMAGE_RADIUS:
+				var before: float = target.health
+				if target.receive_projectile_damage(30, source):
+					player_hit.emit(target.surface_world_position(), before - target.health)
 	if _age >= fall_time + IMPACT_FRAME_TIME * IMPACT.size():
 		dismiss()
 	queue_redraw()

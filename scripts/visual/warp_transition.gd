@@ -26,6 +26,7 @@ func _ready() -> void:
 	layer = 110
 	_cover = ColorRect.new()
 	_cover.name = "WarpFade"
+	_cover.hide()
 	_cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_cover.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_fade_material = ShaderMaterial.new()

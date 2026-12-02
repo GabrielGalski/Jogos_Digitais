@@ -38,12 +38,3 @@ func configure(casters: Array, profile: Resource = PROFILE, use_cache: bool = tr
 	set_meta(&"cache_hit", bool(field.cache_hit))
 	set_meta(&"mask_bytes", int(field.bytes))
 	set_meta(&"build_ms", float(field.build_ms))
-
-
-func sample_world(point: Vector2) -> float:
-	if field.is_empty(): return 0.0
-	var local: Vector2 = to_local(point)
-	var bounds: Rect2 = field.bounds as Rect2
-	if not bounds.has_point(local): return 0.0
-	var pixel: Vector2i = Vector2i((local - bounds.position) / float(field.sample_size))
-	return (field.image as Image).get_pixelv(pixel).r

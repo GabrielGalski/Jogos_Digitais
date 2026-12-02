@@ -3,6 +3,7 @@ extends Node2D
 signal broken(segment: Node2D)
 
 const MAX_HEALTH: float = 3.0
+const CUT_COLOR: Color = Color("#909d75")
 const FLASH_SHADER: Shader = preload("res://shaders/white_damage_flash.gdshader")
 
 var health: float = MAX_HEALTH
@@ -53,6 +54,8 @@ func take_damage(amount: float) -> void:
 	if health <= 0.0:
 		remove_from_group(&"enemy_bodies")
 		broken.emit(self)
+		if not final_segment:
+			preload("res://scripts/combat/effects/enemy_finishing_ray.gd").play(self, art, CUT_COLOR)
 		var fade: Tween = create_tween()
 		fade.tween_property(self, "modulate:a", 0.0, 0.14)
 		fade.tween_callback(queue_free)

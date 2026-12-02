@@ -21,9 +21,16 @@ const PROFILE: Script = preload("res://scripts/enemies/spirit_horde_profile.gd")
 const GROUND_NAVIGATION: Script = preload("res://scripts/enemies/ground_horde_navigation.gd")
 const NAVIGATION: Script = preload("res://scripts/enemies/spirit_horde_navigation.gd")
 const BUCKET: float = 24.0
+const GROUND_BUCKET: float = 40.0
+const GROUND_CLEARANCE_SCALE: float = 1.15
+const GROUND_CONTACT_SPACING: float = 17.0
 const SPACING: float = 16.0
+const REINFORCEMENT_CYCLE: float = 12.0
+const REINFORCEMENT_LULL: float = 3.0
+const LULL_INTERVAL_MULTIPLIER: float = 2.25
 const NAVIGATION_BUDGET_USEC: int = 3500
 const OPENING_SPAWNS_PER_TICK: int = 2
+const OPENING_DURATION: float = 1.0
 const MINIBOSS_MAX_WAIT: float = 8.0
 const MINIBOSS_COVER_DISTANCE: float = 215.0
 const ARENA_BOUNDARY: Script = preload("res://scripts/dungeon/pedestal_arena_boundary.gd")
@@ -57,6 +64,8 @@ var _spawn_remaining: float = 0.0
 var _opening_remaining: int = 0
 var _opening_delay: float = 0.0
 var _miniboss_pending: bool = false
+var _elite_required: bool = false
+var _elite_defeated: bool = false
 var _first_mob_at: float = -1.0
 var _next_miniboss_check: float = 0.0
 var _routing_remaining: float = 0.0
@@ -133,14 +142,14 @@ func is_ghost_tutorial() -> bool:
 func begin() -> void:
 	if not can_begin():
 		return
-	if is_ghost_tutorial() and not get_tree().has_meta(&"ghost_controls_seen"):
-		get_tree().set_meta(&"ghost_controls_seen", true)
+	var rewards: Node = get_node("/root/BoosterRewards")
+	if is_ghost_tutorial() and not bool(rewards.call("has_progress", &"ghost_controls_seen")):
 		_show_combat_controls()
 		return
 	phase = Phase.ACTIVE
 	_reward_round += 1
 	player.audio_horde = self
-	if _has_pedestal:
+	if _has_pedestal or is_ghost_tutorial():
 		_sfx = SFX.new()
 		_sfx.name = "HordeAudio"
 		_sfx.listener = player
@@ -157,21 +166,25 @@ func begin() -> void:
 	_miniboss_pending = _has_pedestal and not is_ghost_tutorial() and (
 		encounter_id == GOLEM_PEDESTAL or (chance > 0.0 and (chance >= 1.0 or _random.randf() < chance))
 	)
+	_elite_required = _miniboss_pending
+	_elite_defeated = false
 	_opening_remaining = int(profile.get("open_world_initial_pack" if _mixed else "initial_pack"))
-	_opening_delay = _spawn_interval()
+	_opening_delay = OPENING_DURATION
 	_spawn_remaining = _spawn_interval()
 	started.emit()
 
 func _show_combat_controls() -> void:
 	var box: DialogueBox = CONTROLS_BOX.instantiate() as DialogueBox
+	box.centered_lesson = true
 	box.process_mode = Node.PROCESS_MODE_ALWAYS
 	box.add_to_group(&"card_table_modal")
 	var sequence: DialogueSequence = DialogueSequence.new()
 	var line: DialogueLine = DialogueLine.new()
-	line.text = "[b]COMBATE[/b]\nWASD · Mover     Shift · Rolar\nMouse · Mirar     Clique esquerdo · Disparar\nClique direito · Aparar"
+	line.text = "[center][b]COMBATE[/b]\nWASD · Mover    Shift · Rolar\nMouse · Mirar\nClique esquerdo · Disparar\nClique direito · Aparar[/center]"
 	sequence.lines.append(line)
 	add_child(box)
 	box.dialogue_finished.connect(func(_id: StringName) -> void:
+		get_node("/root/BoosterRewards").call("mark_progress", &"ghost_controls_seen")
 		get_tree().paused = false
 		box.queue_free()
 		begin()
@@ -197,6 +210,7 @@ func rearm() -> void:
 	defeated_count = 0
 	difficulty_stage = 0
 	completion_reason = &""
+	_elite_defeated = false
 	_elapsed = 0.0
 	_first_mob_at = -1.0
 	_next_miniboss_check = 0.0
@@ -229,6 +243,24 @@ func warmup_navigation(deadline_usec: int) -> void:
 
 func _spawn_interval() -> float:
 	return float(profile.get("open_world_spawn_interval" if _mixed else "spawn_interval"))
+
+
+func _reinforcements_throttled() -> bool:
+	if not _mixed:
+		return false
+	if completion_reason == &"kills":
+		return true
+	if miniboss is BONE_BELL and (miniboss as BONE_BELL).phase == BONE_BELL.Phase.RETREAT:
+		return true
+	if miniboss is CENTIPEDE and (miniboss as CENTIPEDE).flight == CENTIPEDE.Flight.RETREAT:
+		return true
+	if miniboss is GOLEM_ELITE and (miniboss as GOLEM_ELITE).needs_reinforcement_lull():
+		return true
+	return fposmod(_elapsed, REINFORCEMENT_CYCLE) >= REINFORCEMENT_CYCLE - REINFORCEMENT_LULL
+
+
+func _uses_time_goal() -> bool:
+	return _mixed and not _elite_required
 
 
 func _physics_process(delta: float) -> void:
@@ -265,7 +297,7 @@ func _physics_process(delta: float) -> void:
 	if _mixed:
 		_update_stage()
 	var boss_arrived: bool = _miniboss_pending and _try_miniboss_entry()
-	if not boss_arrived and completion_reason.is_empty():
+	if not boss_arrived and (completion_reason.is_empty() or _elite_required):
 		if _opening_remaining > 0:
 			var batch: int = mini(_opening_remaining, OPENING_SPAWNS_PER_TICK)
 			for index: int in range(batch):
@@ -274,8 +306,9 @@ func _physics_process(delta: float) -> void:
 		else:
 			_spawn_remaining -= delta
 		if _spawn_remaining <= 0.0:
-			_spawn_remaining += _spawn_interval()
-			var reinforcements: int = int(profile.get("open_world_reinforcements")) if _mixed else 2 + difficulty_stage
+			var lull: bool = _reinforcements_throttled()
+			_spawn_remaining += _spawn_interval() * (LULL_INTERVAL_MULTIPLIER if lull else 1.0)
+			var reinforcements: int = 1 if lull else int(profile.get("open_world_reinforcements")) if _mixed else 2 + difficulty_stage
 			for index: int in range(reinforcements):
 				_spawn_one()
 	if refresh_routes:
@@ -393,8 +426,13 @@ func _golem_entry_position(outside: Vector2) -> Vector2:
 
 
 func _on_miniboss_defeated() -> void:
+	_elite_defeated = true
 	miniboss = null
 	_check_completion()
+
+
+func booster_reward_count() -> int:
+	return 0 if is_ghost_tutorial() else 1 + int(_elite_defeated)
 
 
 func viewport_bounds() -> Rect2:
@@ -530,17 +568,22 @@ func _on_projectile_exiting(shot: Node2D, shooter_id: int) -> void:
 		_projectiles_by_shooter[shooter_id] = remaining
 
 
+func _crowd_cell(point: Vector2) -> Vector2i:
+	return Vector2i((point / (GROUND_BUCKET if _mixed else BUCKET)).floor())
+
+
 func _rebuild_buckets() -> void:
 	_buckets.clear()
 	for actor: Node2D in actors:
-		var bucket: Vector2i = Vector2i((actor.position / BUCKET).floor())
+		var bucket: Vector2i = _crowd_cell(actor.position)
 		if not _buckets.has(bucket):
 			_buckets[bucket] = []
 		(_buckets[bucket] as Array).append(actor)
 
 
 func _separation(actor: Node2D) -> Vector2:
-	var bucket: Vector2i = Vector2i((actor.position / BUCKET).floor())
+	var bucket: Vector2i = _crowd_cell(actor.position)
+	var radius: float = float(actor.call("get_separation_radius")) if _mixed else 0.0
 	var correction: Vector2 = Vector2.ZERO
 	for y: int in range(-1, 2):
 		for x: int in range(-1, 2):
@@ -549,7 +592,9 @@ func _separation(actor: Node2D) -> Vector2:
 					continue
 				var away: Vector2 = actor.position - other.position
 				var distance: float = away.length()
-				var clearance: float = float(actor.call("get_separation_radius")) + float(other.call("get_separation_radius")) if _mixed else BUCKET
+				var clearance: float = BUCKET
+				if _mixed:
+					clearance = (radius + float(other.call("get_separation_radius"))) * GROUND_CLEARANCE_SCALE
 				if distance < 0.001:
 					away = Vector2.RIGHT.rotated(float(mini(actor.get_instance_id(), other.get_instance_id()) % 628) * 0.01)
 					away *= 1.0 if actor.get_instance_id() > other.get_instance_id() else -1.0
@@ -625,7 +670,7 @@ func _move_actor(actor: CharacterBody2D, subject: Vector2, delta: float) -> void
 
 func _resolve_crowd_contacts(actor: Node2D) -> void:
 	# Relax penetrating pairs locally without forcing either body into scenery.
-	var bucket: Vector2i = Vector2i((actor.position / BUCKET).floor())
+	var bucket: Vector2i = _crowd_cell(actor.position)
 	for y: int in range(-1, 2):
 		for x: int in range(-1, 2):
 			for other: Node2D in _buckets.get(bucket + Vector2i(x, y), []):
@@ -633,10 +678,10 @@ func _resolve_crowd_contacts(actor: Node2D) -> void:
 					continue
 				var away: Vector2 = actor.position - other.position
 				var distance: float = away.length()
-				if distance >= 15.0:
+				if distance >= GROUND_CONTACT_SPACING:
 					continue
 				var normal: Vector2 = away / distance if distance > 0.001 else Vector2.RIGHT.rotated(float(actor.get_instance_id() % 628) * 0.01)
-				var correction: Vector2 = normal * (15.0 - distance) * 0.5
+				var correction: Vector2 = normal * (GROUND_CONTACT_SPACING - distance) * 0.5
 				if ground_navigation.can_move(actor.position, correction):
 					actor.position += correction
 				if ground_navigation.can_move(other.position, -correction):
@@ -655,11 +700,11 @@ func _on_consumed(actor: Node2D) -> void:
 
 func _on_killed(actor: Node2D) -> void:
 	_forget(actor)
-	if phase != Phase.ACTIVE:
-		return
-	if _sfx != null:
+	if _sfx != null and phase in [Phase.ACTIVE, Phase.CLEARED]:
 		var species: StringName = StringName((actor as HORDE_ENEMY).species) if actor is HORDE_ENEMY else &"spirit_ghost"
 		_sfx.queue_horde(species, SFX.Event.DEATH, CONTACTS.damage_center(actor))
+	if phase != Phase.ACTIVE or defeated_count >= kill_target:
+		return
 	defeated_count += 1
 	progress_changed.emit(defeated_count, kill_target)
 	if _check_completion():
@@ -668,9 +713,7 @@ func _on_killed(actor: Node2D) -> void:
 
 
 func _update_stage() -> void:
-	var progress: float = float(defeated_count) / float(kill_target) if _mixed else float(defeated_count) / 40.0
-	if _mixed:
-		progress = maxf(progress, _elapsed / float(profile.get("open_world_time_limit")))
+	var progress: float = completion_progress()
 	var next_stage: int = mini(int(progress * 4.0), 3)
 	if next_stage != difficulty_stage:
 		difficulty_stage = next_stage
@@ -683,10 +726,13 @@ func _check_completion() -> bool:
 	# Independent completion rules allow future experimental criteria here.
 	if phase != Phase.ACTIVE:
 		return false
+	var timed: bool = _uses_time_goal()
+	if timed and _elapsed < float(profile.get("open_world_minimum_duration")):
+		return false
 	if completion_reason.is_empty():
 		if defeated_count >= kill_target:
 			completion_reason = &"kills"
-		elif _mixed and _elapsed >= float(profile.get("open_world_time_limit")):
+		elif timed and _elapsed >= float(profile.get("open_world_time_limit")):
 			completion_reason = &"time"
 	if completion_reason.is_empty() or _miniboss_pending or is_instance_valid(miniboss):
 		return false
@@ -700,9 +746,30 @@ func completion_progress() -> float:
 	if phase == Phase.CLEARED:
 		return 1.0
 	var result: float = float(defeated_count) / maxf(float(kill_target), 1.0)
-	if _mixed:
-		result = maxf(result, _elapsed / maxf(float(profile.get("open_world_time_limit")), 0.001))
+	if _uses_time_goal():
+		var minimum: float = float(profile.get("open_world_minimum_duration"))
+		var duration: float = float(profile.get("open_world_time_limit")) - minimum
+		result = maxf(result, (_elapsed - minimum) / maxf(duration, 0.001))
 	return clampf(result, 0.0, 1.0)
+
+
+func opening_progress() -> float:
+	if _elapsed > 0.0:
+		return 1.0
+	# Navigation can still be warming up after the opening delay expires.
+	return clampf(1.0 - _opening_delay / OPENING_DURATION, 0.0, 0.99)
+
+
+func elite_completion_remaining() -> float:
+	if not _elite_required:
+		return -1.0
+	if _elite_defeated:
+		return 0.0
+	if not is_instance_valid(miniboss):
+		return 1.0
+	var maximum: float = float(miniboss.call("get_maximum_health"))
+	var health: float = float(miniboss.call("get_current_health"))
+	return clampf(health / maxf(maximum, 0.001), 0.0, 1.0)
 
 
 func skip_to_completion() -> void:
@@ -710,7 +777,7 @@ func skip_to_completion() -> void:
 	if phase == Phase.CLEARED:
 		return
 	defeated_count = kill_target
-	difficulty_stage = mini(int(maxi(kill_target - 1, 0) / 10.0), 3)
+	_update_stage()
 	progress_changed.emit(defeated_count, kill_target)
 	_complete()
 
@@ -718,9 +785,9 @@ func skip_to_completion() -> void:
 func _complete() -> void:
 	phase = Phase.CLEARED
 	has_cleared_once = true
-	# Dismiss remaining spirits without counting them as kills or spawning replacements.
+	# Reuse lethal animations after closing the kill counter.
 	for survivor: Node2D in actors.duplicate():
-		survivor.call("dismiss")
+		survivor.call("take_damage", survivor.call("get_current_health"))
 	gameplay.call("set_condition", clear_condition, true)
 	gameplay.call("set_condition", entry_condition, true)
 	_release_arena()

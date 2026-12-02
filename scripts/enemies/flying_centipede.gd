@@ -265,10 +265,18 @@ func _on_segment_broken(part: Node2D) -> void:
 		sfx.play_elite(DEFEAT, head.global_position, 3.0)
 	remove_from_group(&"flying_centipedes")
 	head.modulate = Color(1.25, 1.15, 1.0)
+	preload("res://scripts/combat/effects/enemy_finishing_ray.gd").play(self, head, SEGMENT.CUT_COLOR)
 	var fade: Tween = create_tween()
 	fade.tween_property(self, "modulate:a", 0.0, 0.18)
 	fade.tween_callback(queue_free)
 	defeated.emit()
+
+
+func get_current_health() -> float:
+	var total: float = 0.0
+	for segment: SEGMENT in segments:
+		total += segment.get_current_health()
+	return total
 
 
 func get_maximum_health() -> float:

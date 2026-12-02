@@ -13,8 +13,10 @@ const TRANSITION: Script = preload("res://scripts/visual/warp_transition.gd")
 const DEFEAT: Script = preload("res://scripts/visual/player_defeat.gd")
 const PLAYER_HUD: PackedScene = preload("res://scenes/ui/player_life_hud.tscn")
 const BOSS_BAR: PackedScene = preload("res://scenes/ui/asterion_boss_bar.tscn")
-const MUSIC: Script = preload("res://scripts/audio/scene_music.gd")
 const CARD_CATALOG: Script = preload("res://scripts/cards/card_effect_catalog.gd")
+const CUTSCENE: Script = preload("res://scripts/bosses/boss_cutscene.gd")
+const ROOM_REWARD: Script = preload("res://scripts/bosses/boss_room_reward.gd")
+const MUSIC: Script = preload("res://scripts/audio/scene_music.gd")
 @export var fall_invulnerability_duration: float = 1.0
 @export var platform_dash_distance: float = 128.0
 @export_file("*.ldtk") var map_path: String = "res://monster_booster.ldtk"
@@ -26,7 +28,6 @@ var boss_remains_state: Dictionary = {}
 var boss_remains: Sprite2D = null
 var player: Player = null
 var boss: CharacterBody2D = null
-var _music: MUSIC
 var layout: Node2D = null
 var projectiles: Node2D = null
 var entrance: Node2D = null
@@ -38,6 +39,10 @@ var battle_started: bool = false
 var won: bool = false
 var last_safe_position: Vector2 = Vector2.ZERO
 var _leaving: bool = false
+var _cutscene: CUTSCENE
+var _reward: ROOM_REWARD
+var _reward_center: Vector2
+var _music: MUSIC
 
 
 func _ready() -> void:
@@ -51,11 +56,14 @@ func _ready() -> void:
 		return
 	add_child(layout)
 	var arena_bounds: Rect2 = layout.get("bounds") as Rect2
-	var entry_point: Vector2 = layout.get("entrance") as Vector2
+	var hall: Rect2 = layout.get("hall") as Rect2
+	var entry_point: Vector2 = Vector2(hall.get_center().x, hall.position.y + 27.0)
 	projectiles = Node2D.new()
 	projectiles.name = "BossAttacks"
 	add_child(projectiles)
 	player = PLAYER.instantiate() as Player
+	_music = MUSIC.attach_to(self) as MUSIC
+	player.defeated.connect(_music.fade_out)
 	player.name = "Nox"
 	player.position = entry_point
 	player.movement_speed = 94.3
@@ -80,24 +88,36 @@ func _ready() -> void:
 	entrance.call("configure",gate_data)
 	add_child(entrance)
 	entrance.set("actor",player)
+	entrance.set("travel_available", func() -> bool: return not won)
 	entrance.connect("travel_requested",_on_return_requested)
-	player.position = entrance.call("spawn_position") as Vector2
+	player.reset_physics_interpolation()
 	last_safe_position = player.position
 	player.set_respawn_position(player.position)
 	boss = BOSS.new() as CharacterBody2D
 	boss.name = "ElementalGolem"
 	boss.call("configure",player,layout,projectiles)
 	add_child(boss)
+	var platforms: Array[Rect2] = layout.get("platforms")
+	var center: Rect2 = platforms[4]
+	_reward_center = layout.call("clamp_platform_point", center.get_center(), 4) as Vector2
+	boss.position = _reward_center
+	boss.set("current_platform", 4)
+	_cutscene = CUTSCENE.new()
+	add_child(_cutscene)
+	_cutscene.bind(player)
+	_reward = ROOM_REWARD.new()
+	add_child(_reward)
+	var exit_point: Vector2 = layout.call("clamp_platform_point", center.get_center() + Vector2(0.0, 32.0), 4) as Vector2
+	_reward.configure(player, _reward_center, exit_point, &"elemental_reward_visited", leave_arena)
 	boss.connect("health_changed",_on_boss_health)
 	boss.connect("died",_on_boss_defeated)
 	boss.connect("defeat_animation_finished",_create_boss_remains)
-	if boss_already_defeated or not boss_remains_state.is_empty():
+	if boss_already_defeated or not boss_remains_state.is_empty() or bool(get_node("/root/BoosterRewards").call("has_progress", &"elemental_defeated")):
 		won = true
 		boss.call("restore_defeated")
 		_create_boss_remains()
+		_reward.reveal()
 	_build_hud()
-	_music = MUSIC.attach_to(self) as MUSIC
-	player.defeated.connect(_music.fade_out)
 	defeat = DEFEAT.new() as CanvasLayer
 	defeat.name = "PlayerDefeat"
 	defeat.set("exit_action",leave_arena)
@@ -126,6 +146,7 @@ func _build_hud() -> void:
 	hud.add_child(interface)
 	boss_bar = BOSS_BAR.instantiate() as Control
 	interface.add_child(boss_bar)
+	boss_bar.hide()
 	(boss_bar.get_node("Name") as Label).text = "Golem Elemental"
 	_on_boss_health(float(boss.get("health")),float(boss.get("max_health")))
 
@@ -142,9 +163,8 @@ func _physics_process(_delta: float) -> void:
 	var hall: Rect2 = layout.get("hall") as Rect2
 	if not battle_started and not won and player.position.y < hall.position.y-4.0:
 		battle_started = true
-		boss_bar.show()
-		boss.call("begin")
 		_music.play_track(MUSIC.HEAVY_BATTLE, 0.0, MUSIC.HEAVY_BATTLE_PEAK)
+		boss.call("begin")
 
 
 func _recover_from_void() -> void:
@@ -181,8 +201,7 @@ func _on_boss_defeated(_actor: Node2D) -> void:
 		return
 	won = true
 	_music.fade_out(0.65)
-	get_node("/root/BoosterRewards").call("queue_pack", CARD_CATALOG.ELEMENTAL_PACK, 3)
-	get_node("/root/BoosterRewards").call("award_fight", self, 1, true)
+	get_node("/root/BoosterRewards").call("complete_boss", &"elemental_defeated", CARD_CATALOG.ELEMENTAL_PACK)
 	boss_bar.hide()
 	var visual: AnimatedSprite2D = boss.get("sprite") as AnimatedSprite2D
 	boss_remains_state = {"element":int(boss.get("element")),
@@ -190,6 +209,7 @@ func _on_boss_defeated(_actor: Node2D) -> void:
 		"flip_h":visual.flip_h,"z_index":boss.z_index+visual.z_index}
 	_capture_checkpoint()
 	if is_instance_valid(return_controller): return_controller.set("boss_defeated",true)
+	await _cutscene.play_victory(boss.global_position + Vector2(0, -28), to_global(_reward_center), _reward.reveal)
 
 
 func _capture_checkpoint() -> void:
@@ -241,7 +261,11 @@ func leave_arena() -> void:
 
 func _on_transition_finished(arriving: bool) -> void:
 	if arriving:
-		player.intro_locked = false
+		if won:
+			player.intro_locked = false
+		else:
+			await _cutscene.play_intro(boss.global_position + Vector2(0, -26))
+			boss_bar.show()
 		entry_complete = true
 	else:
 		_return_to_world()

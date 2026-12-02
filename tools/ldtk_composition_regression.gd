@@ -55,7 +55,12 @@ func _run() -> void:
 				for field: Dictionary in entity.fieldInstances:
 					if str(field.__identifier) == "WarpId" and str(field.__value) == "room_2_center":
 						authored_spawn = Vector2(float(entity.px[0]), float(entity.px[1]) - 10.0)
-	check(entity_count == 19 + ambient_zone_count and ambient_zone_count == 20 and arena_count == 6 and tile_count > 40000, "Gameplay, ambient zones and all scenery tiles are loaded once")
+	var authored_entity_count: int = 0
+	for level: Dictionary in data.levels:
+		if str(level.identifier) == "Room_2":
+			for layer: Dictionary in level.layerInstances:
+				authored_entity_count += (layer.get("entityInstances", []) as Array).size()
+	check(entity_count == authored_entity_count and ambient_zone_count == 20 and arena_count == 6 and tile_count > 40000, "Gameplay and scenery load once, including the shared biome zones")
 	check(data.hash() == before, "Composition never mutates authored data")
 	var legacy: Dictionary = COMPOSITION.compose(data, "Room_1")
 	check(bool(legacy.get("ok", false)) and (legacy.source_levels as PackedStringArray).size() == 1, "Unpaired Room_1 keeps its original path")

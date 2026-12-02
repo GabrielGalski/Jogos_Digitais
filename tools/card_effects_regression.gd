@@ -100,10 +100,10 @@ func _run() -> void:
 	root.content_scale_size = Vector2i(480, 270)
 	world = (load("res://scenes/maps/open_world.tscn") as PackedScene).instantiate() as Node2D
 	world.set("warp_entry_cutscene_enabled", false)
-	world.set("insect_spawns_enabled", false)
+
 	root.add_child(world)
 	current_scene = world
-	for name: String in ["FlyingSkullZones", "SlimeZones"]:
+	for name: String in ["ExplorationEncounters"]:
 		world.get_node(name).set_physics_process(false)
 	while not bool(world.get("entry_complete")):
 		await process_frame

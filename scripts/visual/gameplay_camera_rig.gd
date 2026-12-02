@@ -51,7 +51,7 @@ func _fit_frame() -> void:
 	camera.limit_right = ceili(world_bounds.end.x + Player.CAMERA_ARENA_MARGIN)
 	camera.limit_bottom = ceili(world_bounds.end.y + Player.CAMERA_ARENA_MARGIN)
 	if not camera.top_level:
-		camera.position = baseline + player.dash_camera_offset
+		_follow_player()
 
 
 func _process(delta: float) -> void:
@@ -59,7 +59,7 @@ func _process(delta: float) -> void:
 	apply_zoom(0.025 * player.dash_camera_strength if not camera.top_level else 0.0)
 	if not camera.top_level:
 		# Player owns dash kick; Asterion owns camera.offset/rotation for impacts.
-		camera.position = baseline + player.dash_camera_offset
+		_follow_player()
 	if not _feedback_allowed():
 		projectile_feedback.call("reset")
 	projectile_offset = (projectile_feedback.call("advance", delta) as Vector2) / camera.zoom
@@ -69,11 +69,16 @@ func _process(delta: float) -> void:
 func _physics_process(_delta: float) -> void:
 	if camera.top_level:
 		return
-	camera.position = baseline + player.dash_camera_offset
+	_follow_player()
 	# A double dash must not leave Nox below the viewport while smoothing catches up.
 	if player.is_dashing():
 		camera.reset_smoothing()
 		camera.force_update_scroll()
+
+
+func _follow_player() -> void:
+	# Track the same projected height as the sprite while the body stays on the ground plane.
+	camera.position = baseline + player.floor_visual_offset() + player.dash_camera_offset
 
 
 func _on_distance_changed(_index: int) -> void:

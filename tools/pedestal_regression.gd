@@ -175,19 +175,42 @@ func _check_open_world_rewards(rewards: Node) -> void:
 	var player: Player = world.get_node("Nox") as Player
 	var pedestals: Array = world.get_node("HordePedestals").get("pedestals") as Array
 	check(pedestals.size() == 6, "Checks all six open-world pedestals")
+	var normal_rounds: int = 0
 	for pedestal: Node2D in pedestals:
 		var encounter: Node2D = pedestal.get("encounter")
 		var id: String = str(encounter.get("encounter_id"))
 		var is_golem: bool = id == "room_2_river_south"
-		(encounter.get("profile") as Resource).set("miniboss_spawn_chance", 0.0 if is_golem else 1.0)
+		var profile: Resource = encounter.get("profile") as Resource
+		check(is_equal_approx(float(profile.get("miniboss_spawn_chance")), 0.2), "Shared chance is 20 percent")
+		var with_elite: bool = is_golem or normal_rounds < 2
+		if not is_golem:
+			profile.set("miniboss_kind", normal_rounds % 2)
+			normal_rounds += 1
+		profile.set("miniboss_spawn_chance", 1.0 if with_elite and not is_golem else 0.0)
 		place(player, pedestal.global_position + Vector2(40, 12))
 		await ticks(2)
 		encounter.call("begin")
-		check(int(encounter.get("phase")) == 1 and bool(encounter.get("_miniboss_pending")), id + " continues to schedule its elite")
-		encounter.set("_miniboss_pending", false)
+		check(int(encounter.get("phase")) == 1 and bool(encounter.get("_miniboss_pending")) == with_elite,
+			id + " schedules the expected elite")
 		encounter.set("defeated_count", encounter.get("kill_target"))
-		check(bool(encounter.call("_check_completion")), id + " completes the horde")
-		check((rewards.call("pending_pedestal_packs", id) as Array).size() == 1, id + " still awards a booster")
+		if with_elite:
+			check(not bool(encounter.call("_check_completion")), id + " waits for the elite")
+			encounter.call("_spawn_miniboss", encounter.to_local(player.surface_world_position()), Vector2.RIGHT)
+			var elite: Node2D = encounter.get("miniboss") as Node2D
+			if is_golem:
+				check(elite.is_in_group(&"golem_elites"), "Elemental summons the fixed Golem")
+				elite.call("_begin_cast")
+				check(bool(elite.call("needs_reinforcement_lull")), "Golem's cast requests reduced horde pressure")
+			if elite.is_in_group(&"flying_centipedes"):
+				for segment: Node2D in (elite.get("segments") as Array).duplicate():
+					segment.call("take_damage", 9999.0)
+			else:
+				elite.call("take_damage", 9999.0)
+			check(int(encounter.get("phase")) == 2, id + " completes after the elite dies")
+		else:
+			check(bool(encounter.call("_check_completion")), id + " completes without an elite")
+		check((rewards.call("pending_pedestal_packs", id) as Array).size() == (2 if with_elite else 1),
+			id + " awards the correct number of boosters")
 		check(int(rewards.call("pedestal_respawn_at_msec", id)) > Time.get_ticks_msec(), id + " still starts its cooldown")
 	var victories: Dictionary = (rewards.get("_wallet") as Dictionary).get("victories", {})
 	check(victories.size() == pedestals.size(), "All world pedestals still roll coins")

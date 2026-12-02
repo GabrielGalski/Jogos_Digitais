@@ -125,7 +125,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if key == null or not key.pressed or key.echo:
 		return
 	var code: Key = key.physical_keycode if key.physical_keycode != KEY_NONE else key.keycode
-	if code == KEY_ESCAPE and is_instance_valid(_dialogue):
+	if code == KEY_BACKSPACE and is_instance_valid(_dialogue):
 		_dialogue.close_dialogue()
 	elif code == KEY_E and can_interact():
 		_start_conversation()
@@ -163,6 +163,7 @@ func _start_box(sequence: DialogueSequence, first: bool) -> void:
 	if driver != null:
 		driver.call("suspend_trigger")
 	_dialogue = BOX.instantiate() as DialogueBox
+	_dialogue.allow_manual_close = true
 	_dialogue.voice_interval_characters = 3
 	_dialogue.add_to_group(&"card_table_modal")
 	_dialogue.line_started.connect(_on_line_started)

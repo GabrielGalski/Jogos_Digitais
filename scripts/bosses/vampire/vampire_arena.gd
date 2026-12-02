@@ -14,6 +14,9 @@ const MAP_TILES: Script = preload("res://scripts/bosses/elemental_golem/arena_ti
 const STARFIELD: Shader = preload("res://shaders/vampire_starfield.gdshader")
 const FACADE_FADE: Shader = preload("res://shaders/vampire_facade_fade.gdshader")
 const CARD_CATALOG: Script = preload("res://scripts/cards/card_effect_catalog.gd")
+const CUTSCENE: Script = preload("res://scripts/bosses/boss_cutscene.gd")
+const ROOM_REWARD: Script = preload("res://scripts/bosses/boss_room_reward.gd")
+const MUSIC: Script = preload("res://scripts/audio/scene_music.gd")
 
 const MAP_PATH: String = "res://monster_booster.ldtk"
 const LEVEL_NAME: String = "Room_5_Vampire"
@@ -32,13 +35,13 @@ const PERIMETER: Array[Vector2] = [
 var entry_player_state: Dictionary = {}
 var battle_started: bool = false
 var won: bool = false
-const MUSIC: Script = preload("res://scripts/audio/scene_music.gd")
-
 var boss: BOSS
-var _music: MUSIC
 var _gate: StaticBody2D
 var _gate_locked: bool = false
 var _starfield: ShaderMaterial
+var _cutscene: CUTSCENE
+var _reward: ROOM_REWARD
+var _music: MUSIC
 @onready var player: Player = $Nox
 @onready var _boss_bar: Control = $BossHUD/Interface/Boss
 @onready var _health_bar: Range = $BossHUD/Interface/Boss/HP
@@ -51,11 +54,11 @@ func _ready() -> void:
 		return
 	add_to_group(&"scene_jump_controllers")
 	process_physics_priority = 5
-	_build_collision()
-	player.position = arrival
 	_music = MUSIC.attach_to(self) as MUSIC
 	player.defeated.connect(_music.fade_out)
-	player.set_respawn_position(arrival)
+	_build_collision()
+	player.position = Vector2(HALL.get_center().x, HALL.position.y + 27.0)
+	player.set_respawn_position(player.position)
 	player.movement_speed = 94.3
 	player.arena_bounds = ARENA.merge(STAIRS)
 	player.movement_bounds = player.arena_bounds
@@ -83,8 +86,23 @@ func _ready() -> void:
 	add_child(boss)
 	boss.health_changed.connect(_on_boss_health_changed)
 	boss.defeated.connect(_on_boss_defeated)
+	_cutscene = CUTSCENE.new()
+	add_child(_cutscene)
+	_cutscene.bind(player)
+	_reward = ROOM_REWARD.new()
+	add_child(_reward)
+	_reward.configure(player, ARENA.get_center(), ARENA.get_center() + Vector2(0, 42), &"vampire_reward_visited", request_scene_jump)
 	_on_boss_health_changed(boss.health, boss.max_health)
 	(_boss_bar.get_node("Name") as Label).text = "Vampiro"
+	_boss_bar.hide()
+	if bool(get_node("/root/BoosterRewards").call("has_progress", &"vampire_defeated")):
+		won = true
+		battle_started = true
+		boss.stop_attacks()
+		boss.remove_from_group(&"boss_bodies")
+		boss.hide()
+		boss.process_mode = Node.PROCESS_MODE_DISABLED
+		_reward.reveal()
 	var defeat: CanvasLayer = DEFEAT.new() as CanvasLayer
 	defeat.name = "PlayerDefeat"
 	defeat.set("exit_action", request_scene_jump)
@@ -96,6 +114,14 @@ func _ready() -> void:
 	camera.reset_smoothing()
 	camera.force_update_scroll()
 	_build_starfield()
+	if not won:
+		player.intro_locked = true
+		_play_intro.call_deferred()
+
+
+func _play_intro() -> void:
+	await _cutscene.play_intro(boss.global_position + Vector2(0, -13))
+	_boss_bar.show()
 
 
 func _load_room() -> Vector2:
@@ -175,10 +201,9 @@ func _physics_process(_delta: float) -> void:
 		return
 	if ARENA.grow(-14.0).has_point(player.position + Vector2(0, 3)):
 		battle_started = true
+		_music.play_track(MUSIC.HARD_BOSS, 0.0, MUSIC.HARD_BOSS_PEAK)
 		_set_gate_locked(true)
 		boss.begin()
-		_music.play_track(MUSIC.HARD_BOSS, 0.0, MUSIC.HARD_BOSS_PEAK)
-		_boss_bar.show()
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -214,10 +239,10 @@ func _on_boss_defeated() -> void:
 		return
 	won = true
 	_music.fade_out(0.65)
-	get_node("/root/BoosterRewards").call("queue_pack", CARD_CATALOG.VAMPIRE_PACK, 3)
-	get_node("/root/BoosterRewards").call("award_fight", self, 1, true)
+	get_node("/root/BoosterRewards").call("complete_boss", &"vampire_defeated", CARD_CATALOG.VAMPIRE_PACK)
 	_boss_bar.hide()
 	_set_gate_locked(false)
+	await _cutscene.play_victory(boss.global_position + Vector2(0, -14), to_global(ARENA.get_center()), _reward.reveal)
 
 
 func _set_gate_locked(locked: bool) -> void:

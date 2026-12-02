@@ -2,7 +2,8 @@ extends SceneTree
 ## Real map, real projectile damage, physics, progression and E-to-fresh-game regression.
 const ARENA: PackedScene = preload("res://scenes/dungeon/ldtk_arena.tscn")
 const GHOST: Script = preload("res://scripts/enemies/spirit_ghost.gd")
-const PROJECTILE: PackedScene = preload("res://scenes/dungeon/manifestation_projectile.tscn")
+const FACTORY: Script = preload("res://scripts/combat/manifestations/manifestation_factory.gd")
+const CATALOG: Script = preload("res://scripts/cards/card_effect_catalog.gd")
 var failures: Array[String] = []
 var rendered: bool = false
 
@@ -64,10 +65,10 @@ func shoot(arena: Node2D, enemy: Node2D) -> void:
 	var player: Player = arena.get_node("Nox") as Player
 	var shooter: Node = player.get_node("BoosterShooter")
 	var attack: CardAttack = (shooter.get("card_runtime") as CardCombatRuntime).create_attack()
-	var projectile: Node2D = PROJECTILE.instantiate() as Node2D
-	arena.get_node("PlayerProjectiles").add_child(projectile)
-	projectile.global_position = enemy.global_position + Vector2(-48, -7)
-	projectile.call("configure", &"M01", Vector2.RIGHT, attack, shooter.get("effects"), player)
+	var parent: Node = arena.get_node("PlayerProjectiles")
+	var projectile: Node2D = FACTORY.projectile(CATALOG.MANIFESTATIONS[0], attack, parent,
+		enemy.global_position + Vector2(-48, -7), Vector2.RIGHT, shooter.get("effects") as CombatEffects,
+		player, ProceduralWeaponSpriteFactory.new())
 	projectile.reset_physics_interpolation()
 	await ticks(16)
 

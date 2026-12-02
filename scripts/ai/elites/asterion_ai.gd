@@ -5,7 +5,6 @@ extends EliteAI
 @export var skybreaker_min_distance: float = 128.0
 @export var skybreaker_attack_id: StringName = &"skybreaker"
 @export var melee_attack_id: StringName = &"asterion_melee"
-@export var influence_id: StringName = &"minotaur_rush"
 @export var requires_landing_validation: bool = true
 
 
@@ -18,10 +17,6 @@ func _ready() -> void:
 	elite_profile.special_min_distance = skybreaker_min_distance
 	profile = elite_profile
 	super._ready()
-
-
-func elite_influence_id() -> StringName:
-	return influence_id
 
 
 func _can_use_special(observation: EnemyAIObservation) -> bool:

@@ -1,5 +1,6 @@
 extends Area2D
 class_name MinotaurMeleeAttack
+signal player_hit(point: Vector2, damage: float)
 
 @export var contact_damage := 6
 @export var lifetime := 0.45
@@ -78,7 +79,10 @@ func _hit_player() -> void:
 		queue_free()
 		return
 	if target.has_method(&"receive_contact_damage"):
+		var before: float = target.health
 		target.receive_contact_damage(contact_damage, attack_direction, knockback_force, get_parent() as Node2D)
+		if target.health < before:
+			player_hit.emit(target.surface_world_position(), before - target.health)
 	set_physics_process(false)
 	queue_free()
 

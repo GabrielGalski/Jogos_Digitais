@@ -16,8 +16,8 @@ signal defeat_animation_finished
 const FINISHING_RAY: Script = preload("res://scripts/combat/effects/enemy_finishing_ray.gd")
 
 @export_category("Combat balance")
-@export var max_resistance: float = 250.0
-var health: float = 250.0
+@export var max_resistance: float = 195.0
+var health: float = 195.0
 var damage_flash: Tween
 enum State {
 	SITTING,
@@ -88,19 +88,28 @@ const MELEE_ATTACK_FRAMES = [
 
 const THRONE_STANDING_DURATION := 0.50
 const THRONE_PROPULSION_DURATION := 0.18
-const PREPARE_FRAME_DURATION := 0.12
 const LAUNCH_DURATION := 0.45
 const OFFSCREEN_DURATION := 2.25
 const TARGET_LOCK_TIME := 2.05
 const WARNING: Script = preload("res://scripts/visual/booster_exclamation.gd")
 const DESCENT_DURATION := 0.65
-const LANDING_WARNING_LEAD: float = 0.30
+const LANDING_WARNING_LEAD: float = 0.38
 const HIT_1_DURATION := 0.12
 const HIT_2_DURATION := 0.18
-const RECOVERY_DURATION: float = 0.90
+const RECOVERY_DURATION: float = 0.34
+const QUICK_PREPARE_FRAME: float = 0.065
+const QUICK_LAUNCH: float = 0.28
+const QUICK_TRACK: float = 0.34
+const QUICK_OFFSCREEN: float = 0.50
+const QUICK_DESCENT: float = 0.32
+const QUICK_HIT_1: float = 0.06
+const QUICK_HIT_2: float = 0.11
+const MELEE_PREPARE_FRAME: float = 0.065
 const WALK_FRAME_DURATION := 0.09
-const ATTACK_FRAME_DURATION := 0.10
-const MELEE_RECOVERY_DURATION: float = 0.70
+const ATTACK_FRAME_DURATION: float = 0.065
+const MELEE_RECOVERY_DURATION: float = 0.26
+const MELEE_KNOCKBACK: float = 205.0
+const LANDING_KNOCKBACK: float = 252.0
 const LARGE_FRAME_FOOT := Vector2(64, 93)
 const FLYING_FRAME_FOOT := Vector2(64, 96)
 const HIT_1_FRAME_FOOT := Vector2(63, 96)
@@ -116,17 +125,17 @@ const AIR_SHADOW_END_SCALE := Vector2(4.0, 1.8)
 @export var intro_dialogue: DialogueSequence = preload("res://resources/dialogue/asterion_intro.tres")
 
 @export var intro_destination := Vector2(0, -192)
-@export var intro_pause_duration := 2.0
+@export var intro_pause_duration := 0.50
 @export var intro_walk_speed := 82.0
 @export var auto_start_encounter := true
-@export var chase_speed := 44.0
+@export var chase_speed := 76.0
 @export var melee_range := 32.0
 @export var melee_hit_range := 38.0
-@export var melee_damage := 3.0
+@export var melee_damage := 9.0
 @export var impact_radius := 40.0
-@export var preview_damage := 3.0
-@export var melee_decision_cooldown := 0.75
-@export var skybreaker_decision_cooldown := 3.5
+@export var preview_damage := 12.0
+@export var melee_decision_cooldown := 0.48
+@export var skybreaker_decision_cooldown := 1.65
 @export_range(0.0, 1.0) var shake_intensity := 1.0
 
 var state: State = State.SITTING
@@ -152,6 +161,10 @@ var camera_ignore_rotation := true
 var _sense_left: float = 0.0
 var _observation: EnemyAIObservation
 var _decision: EnemyAIDecision
+var _opening_jump: bool = false
+var _follow_up_used: bool = false
+var _landing_fallback: Vector2 = Vector2.INF
+var _melee_direction: Vector2 = Vector2.RIGHT
 
 @onready var tutorial_encounter: Node = $TutorialEncounter
 @onready var dialogue_box: DialogueBox = $IntroDialogue
@@ -166,7 +179,7 @@ var _landing_warning: AnimatedSprite2D
 @onready var effect: Node2D = $ImpactEffect
 @onready var ai: AsterionAI = $AI
 @onready var ai_world_sensor: EnemyAIWorldSensor2D = $AIWorldSensor
-@onready var player: CharacterBody2D = arena.get_node("Mox")
+@onready var player: Player = arena.get_node("Mox") as Player
 @onready var camera: Camera2D = player.get_node("Camera2D")
 
 
@@ -186,7 +199,7 @@ func _ready() -> void:
 	ai.elite_profile.preferred_distance = melee_range
 	ai.elite_profile.attack_cooldown = melee_decision_cooldown
 	ai.elite_profile.special_cooldown = skybreaker_decision_cooldown
-	ai.skybreaker_min_distance = maxf(ai.skybreaker_min_distance, melee_range * 2.0)
+	ai.skybreaker_min_distance = melee_range * 2.6
 	ai.elite_profile.special_min_distance = ai.skybreaker_min_distance
 
 
@@ -199,6 +212,13 @@ func _unhandled_key_input(event: InputEvent) -> void:
 func start_skybreaker() -> bool:
 	if state not in [State.CHASE, State.MELEE_PREPARE, State.MELEE_ATTACK, State.MELEE_RECOVERY]:
 		return false
+	_opening_jump = false
+	_follow_up_used = false
+	_prepare_skybreaker()
+	return true
+
+
+func _prepare_skybreaker() -> void:
 	_capture_camera()
 	elapsed = 0.0
 	target_is_locked = false
@@ -208,7 +228,6 @@ func start_skybreaker() -> bool:
 	_set_ground_pose(SKYBREAKER_PREPARE_FRAMES[0])
 	_enter(State.SKYBREAKER_PREPARE)
 	skybreaker_started.emit()
-	return true
 
 
 func _physics_process(delta: float) -> void:
@@ -239,9 +258,9 @@ func _physics_process(delta: float) -> void:
 		State.DESCENDING:
 			_update_descent(delta)
 		State.HIT_1:
-			_tick_timed_state(delta, HIT_1_DURATION, _finish_hit_1)
+			_tick_timed_state(delta, HIT_1_DURATION if _opening_jump else QUICK_HIT_1, _finish_hit_1)
 		State.HIT_2:
-			_tick_timed_state(delta, HIT_2_DURATION, _finish_hit_2)
+			_tick_timed_state(delta, HIT_2_DURATION if _opening_jump else QUICK_HIT_2, _finish_hit_2)
 		State.RECOVERY:
 			_tick_timed_state(delta, RECOVERY_DURATION, _finish_skybreaker)
 		State.CHASE:
@@ -300,6 +319,18 @@ func _update_defeated(delta: float) -> void:
 		defeat_animation_finished.emit()
 
 
+func restore_defeated() -> void:
+	health = 0.0
+	_enter(State.DEFEATED)
+	set_physics_process(false)
+	ai.enabled = false
+	actor.velocity = Vector2.ZERO
+	actor.remove_from_group(&"enemy_ai_actor")
+	body_shape.set_deferred("disabled", true)
+	shadow.hide()
+	_set_pose(DEFEATED_FRAMES.back(), Vector2(32, 48))
+
+
 func _begin_player_approach() -> void:
 	intro_started = true
 	player.intro_locked = true
@@ -336,6 +367,8 @@ func _on_intro_dialogue_finished(sequence_id: StringName) -> void:
 
 
 func _start_from_throne() -> void:
+	_opening_jump = true
+	_follow_up_used = false
 	_capture_camera()
 	elapsed = 0.0
 	target_is_locked = false
@@ -366,9 +399,9 @@ func _finish_throne_propulsion() -> void:
 func _update_skybreaker_prepare(delta: float) -> void:
 	state_time += delta
 	elapsed += delta
-	var frame := mini(int(state_time / PREPARE_FRAME_DURATION), SKYBREAKER_PREPARE_FRAMES.size() - 1)
+	var frame: int = mini(int(state_time / QUICK_PREPARE_FRAME), SKYBREAKER_PREPARE_FRAMES.size() - 1)
 	_set_ground_pose(SKYBREAKER_PREPARE_FRAMES[frame])
-	if state_time >= PREPARE_FRAME_DURATION * SKYBREAKER_PREPARE_FRAMES.size():
+	if state_time >= QUICK_PREPARE_FRAME * SKYBREAKER_PREPARE_FRAMES.size():
 		_show_field_skybreaker_launch()
 		_begin_launch()
 
@@ -378,7 +411,13 @@ func _begin_launch() -> void:
 	ai.notify_special_attack_committed(skybreaker_decision_cooldown)
 	ai.notify_attack_committed(RECOVERY_DURATION)
 	launch_position = actor.global_position
-	impact_position = _safe_landing(player.global_position + Vector2(0, 7))
+	var target_landing: Vector2 = _find_landing(player.global_position + Vector2(0, 7))
+	_landing_fallback = target_landing if target_landing.is_finite() else _find_landing(launch_position)
+	if not _landing_fallback.is_finite():
+		player.intro_locked = false
+		_finish_skybreaker()
+		return
+	impact_position = _landing_fallback
 	actor.velocity = Vector2.ZERO
 	# Chains hang in front of the arena and must also occlude the airborne boss.
 	actor.z_index = ACTOR_DRAW_LAYER
@@ -392,13 +431,14 @@ func _begin_launch() -> void:
 func _update_launch(delta: float) -> void:
 	state_time += delta
 	elapsed += delta
-	var t := clampf(state_time / LAUNCH_DURATION, 0.0, 1.0)
+	var duration: float = LAUNCH_DURATION if _opening_jump else QUICK_LAUNCH
+	var t := clampf(state_time / duration, 0.0, 1.0)
 	var end_y := minf(launch_position.y - 180.0, _camera_top() - 80.0)
 	actor.global_position = launch_position.lerp(Vector2(launch_position.x, end_y), 1.0 - pow(1.0 - t, 2.0))
 	if not target_is_locked:
 		_track_air_target(delta)
 	_update_air_shadow(t * 0.15)
-	if state_time >= LAUNCH_DURATION:
+	if state_time >= duration:
 		actor.hide()
 		_set_pose(FLYING, FLYING_FRAME_FOOT)
 		if player.intro_locked:
@@ -413,14 +453,19 @@ func _update_offscreen(delta: float) -> void:
 	elapsed += delta
 	if not target_is_locked:
 		_track_air_target(delta)
-	var tracking_progress: float = clampf(state_time / TARGET_LOCK_TIME, 0.0, 1.0)
+	var lock_time: float = TARGET_LOCK_TIME if _opening_jump else QUICK_TRACK
+	var flight_time: float = OFFSCREEN_DURATION if _opening_jump else QUICK_OFFSCREEN
+	var tracking_progress: float = clampf(state_time / lock_time, 0.0, 1.0)
 	_update_air_shadow(0.15 + tracking_progress * 0.55)
-	if not target_is_locked and state_time >= TARGET_LOCK_TIME:
-		impact_position = _safe_landing(impact_position)
+	if not target_is_locked and state_time >= lock_time:
+		var landing: Vector2 = _find_landing(impact_position)
+		impact_position = landing if landing.is_finite() else _landing_fallback
 		_update_air_shadow(0.70)
 		target_is_locked = true
 		target_locked.emit(impact_position)
-	if state_time >= OFFSCREEN_DURATION:
+	if not _opening_jump and target_is_locked and state_time >= flight_time - (LANDING_WARNING_LEAD - QUICK_DESCENT):
+		_show_landing_warning()
+	if state_time >= flight_time:
 		descent_position = Vector2(impact_position.x, minf(_camera_top() - 48.0, impact_position.y - 180.0))
 		actor.global_position = descent_position
 		actor.reset_physics_interpolation()
@@ -431,18 +476,25 @@ func _update_offscreen(delta: float) -> void:
 func _update_descent(delta: float) -> void:
 	state_time += delta
 	elapsed += delta
-	var t := clampf(state_time / DESCENT_DURATION, 0.0, 1.0)
+	var duration: float = DESCENT_DURATION if _opening_jump else QUICK_DESCENT
+	var t := clampf(state_time / duration, 0.0, 1.0)
 	actor.global_position = descent_position.lerp(impact_position, t * t)
 	_update_air_shadow(0.70 + t * 0.30)
-	if state_time >= DESCENT_DURATION - LANDING_WARNING_LEAD and not _landing_warning.visible:
-		_landing_warning.global_position = impact_position - Vector2(0.0, 8.0)
-		_landing_warning.show()
-		_landing_warning.play(&"idle")
-	if state_time >= DESCENT_DURATION:
+	if state_time >= duration - LANDING_WARNING_LEAD:
+		_show_landing_warning()
+	if state_time >= duration:
 		actor.global_position = impact_position
 		shadow.hide()
 		_set_pose(HIT_1_TEXTURE, HIT_1_FRAME_FOOT)
 		_enter(State.HIT_1)
+
+
+func _show_landing_warning() -> void:
+	if _landing_warning.visible:
+		return
+	_landing_warning.global_position = impact_position - Vector2(0.0, 8.0)
+	_landing_warning.show()
+	_landing_warning.play(&"idle")
 
 
 func _finish_hit_1() -> void:
@@ -452,6 +504,16 @@ func _finish_hit_1() -> void:
 
 
 func _finish_hit_2() -> void:
+	var distance: float = impact_position.distance_to(player.global_position + Vector2(0, 3))
+	if not _follow_up_used and not player.dead and distance > impact_radius + 22.0 \
+			and _find_landing(player.global_position + Vector2(0, 7)).is_finite():
+		_follow_up_used = true
+		_opening_jump = false
+		_restore_ground_shadow()
+		shadow.show()
+		_restore_camera()
+		_prepare_skybreaker()
+		return
 	_set_ground_pose(WALK_FRAMES[0])
 	_enter(State.RECOVERY)
 
@@ -485,7 +547,7 @@ func _update_chase(delta: float) -> void:
 	if _sense_left <= 0.0 or _observation == null:
 		var sense_delta: float = 0.12
 		var can_plan_special: bool = ai.special_cooldown_remaining <= 0.12 and actor.global_position.distance_to(player.global_position) >= ai.skybreaker_min_distance
-		var landing_valid: bool = can_plan_special and _has_safe_landing_near(player.global_position + Vector2(0.0, 7.0))
+		var landing_valid: bool = can_plan_special and _find_landing(player.global_position + Vector2(0.0, 7.0)).is_finite()
 		_observation = ai_world_sensor.build_observation(actor, player,
 			EnemyAIEnums.Objective.PRESSURE_TARGET, melee_range, landing_valid, sense_delta)
 		_sense_left = sense_delta
@@ -529,6 +591,7 @@ func _execute_ai_attack(decision: EnemyAIDecision, observation: EnemyAIObservati
 
 func _begin_melee_prepare(to_player: Vector2) -> void:
 	melee_damage_emitted = false
+	_melee_direction = to_player.normalized() if not to_player.is_zero_approx() else Vector2.RIGHT
 	_update_facing(to_player.x)
 	_set_ground_pose(MELEE_PREPARE_FRAMES[0])
 	_enter(State.MELEE_PREPARE)
@@ -537,9 +600,9 @@ func _begin_melee_prepare(to_player: Vector2) -> void:
 
 func _update_melee_prepare(delta: float) -> void:
 	state_time += delta
-	var frame := mini(int(state_time / PREPARE_FRAME_DURATION), MELEE_PREPARE_FRAMES.size() - 1)
+	var frame: int = mini(int(state_time / MELEE_PREPARE_FRAME), MELEE_PREPARE_FRAMES.size() - 1)
 	_set_ground_pose(MELEE_PREPARE_FRAMES[frame])
-	if state_time >= PREPARE_FRAME_DURATION * MELEE_PREPARE_FRAMES.size():
+	if state_time >= MELEE_PREPARE_FRAME * MELEE_PREPARE_FRAMES.size():
 		_set_attack_pose(MELEE_ATTACK_FRAMES[0])
 		_enter(State.MELEE_ATTACK)
 
@@ -558,9 +621,9 @@ func _update_melee_attack(delta: float) -> void:
 func _melee_impact() -> void:
 	melee_damage_emitted = true
 	melee_damage_requested.emit(actor.global_position, melee_hit_range, melee_damage)
-	if actor.global_position.distance_to(player.global_position + Vector2(0, 3)) <= melee_hit_range:
-		if not player.try_parry_enemy_attack(actor, player.global_position):
-			player.receive_skybreaker_hit(melee_damage, self)
+	var offset: Vector2 = player.global_position - actor.global_position
+	if offset.length() <= melee_hit_range and (offset.is_zero_approx() or offset.normalized().dot(_melee_direction) >= 0.25):
+		_hit_player(actor.global_position, melee_damage, MELEE_KNOCKBACK, _melee_direction)
 
 
 func _tick_timed_state(delta: float, duration: float, completion: Callable) -> void:
@@ -643,41 +706,33 @@ func _camera_top() -> float:
 	return minf((inverse * Vector2.ZERO).y, (inverse * Vector2(size.x, 0)).y)
 
 
-func _safe_landing(wanted: Vector2) -> Vector2:
-	# Keep the larger boss clear of hole edges, throne and outside boundaries.
-	var bounds: Rect2 = player.movement_bounds.grow(-14.0)
-	var center := arena.to_global(arena.to_local(wanted).clamp(bounds.position, bounds.end))
-	for ring in range(9):
-		for step in range(16):
-			var candidate := center + Vector2.from_angle(TAU * step / 16.0) * ring * 8.0
-			if not bounds.has_point(arena.to_local(candidate)):
-				continue
-			var query := PhysicsShapeQueryParameters2D.new()
-			query.shape = body_shape.shape
-			query.transform = Transform2D(0, candidate)
-			query.exclude = [actor.get_rid(), player.get_rid()]
-			query.collision_mask = 1
-			if get_world_2d().direct_space_state.intersect_shape(query, 1).is_empty():
-				return candidate
-	return launch_position
-
-
-func _has_safe_landing_near(wanted: Vector2) -> bool:
+func _find_landing(wanted: Vector2) -> Vector2:
+	# Test the full footprint against the arena, including the throne and holes.
 	var bounds: Rect2 = player.movement_bounds.grow(-14.0)
 	var center: Vector2 = arena.to_global(arena.to_local(wanted).clamp(bounds.position, bounds.end))
+	var query: PhysicsShapeQueryParameters2D = _footprint_query(1)
+	var space: PhysicsDirectSpaceState2D = get_world_2d().direct_space_state
+	var footprint: Transform2D = query.transform
+	var offset: Vector2 = footprint.origin - actor.global_position
 	for ring in range(9):
-		for step in range(16):
+		for step in range(1 if ring == 0 else 16):
 			var candidate: Vector2 = center + Vector2.from_angle(TAU * float(step) / 16.0) * float(ring) * 8.0
-			if not bounds.has_point(arena.to_local(candidate)):
+			if not bounds.has_point(arena.to_local(candidate)) or not bool(arena.call("is_sword_ground_point", candidate)):
 				continue
-			var query: PhysicsShapeQueryParameters2D = PhysicsShapeQueryParameters2D.new()
-			query.shape = body_shape.shape
-			query.transform = Transform2D(0.0, candidate)
-			query.exclude = [actor.get_rid(), player.get_rid()]
-			query.collision_mask = 1
-			if get_world_2d().direct_space_state.intersect_shape(query, 1).is_empty():
-				return true
-	return false
+			footprint.origin = candidate + offset
+			query.transform = footprint
+			if space.intersect_shape(query, 1).is_empty():
+				return candidate
+	return Vector2.INF
+
+
+func _footprint_query(mask: int) -> PhysicsShapeQueryParameters2D:
+	var query: PhysicsShapeQueryParameters2D = PhysicsShapeQueryParameters2D.new()
+	query.shape = body_shape.shape
+	query.transform = body_shape.global_transform
+	query.exclude = [actor.get_rid()]
+	query.collision_mask = mask
+	return query
 
 
 func _impact() -> void:
@@ -703,9 +758,25 @@ func _impact() -> void:
 	query.exclude = [actor.get_rid(), get_rid()]
 	for result in get_world_2d().direct_space_state.intersect_shape(query, 64):
 		if result.collider == player:
-			if not player.try_parry_enemy_attack(actor, player.global_position):
-				player.receive_skybreaker_hit(preview_damage, self)
+			var fallback_direction: Vector2 = launch_position.direction_to(impact_position)
+			_hit_player(impact_position, preview_damage, LANDING_KNOCKBACK, fallback_direction)
 			break
+
+
+func _hit_player(origin: Vector2, damage: float, knockback: float, fallback_direction: Vector2) -> void:
+	if player.dead or player.is_dashing():
+		return
+	var target: Vector2 = player.global_position
+	var direction: Vector2 = origin.direction_to(target)
+	if not direction.is_zero_approx():
+		var ray: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(origin, target, 1)
+		ray.exclude = [actor.get_rid(), player.get_rid()]
+		if not get_world_2d().direct_space_state.intersect_ray(ray).is_empty():
+			return
+	else:
+		direction = fallback_direction if not fallback_direction.is_zero_approx() else Vector2.DOWN
+	if not player.try_parry_enemy_attack(actor, target):
+		player.receive_contact_damage(roundi(damage), direction, knockback, self)
 
 
 func _track_air_target(delta: float) -> void:
@@ -748,7 +819,8 @@ func _restore_ground_shadow() -> void:
 func _enable_body_when_clear() -> void:
 	if not body_shape.disabled:
 		return
-	if actor.global_position.distance_to(player.global_position + Vector2(0, 3)) > 20.0:
+	var query: PhysicsShapeQueryParameters2D = _footprint_query(player.collision_layer | 1)
+	if get_world_2d().direct_space_state.intersect_shape(query, 1).is_empty():
 		body_shape.set_deferred("disabled", false)
 
 

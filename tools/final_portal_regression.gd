@@ -3,8 +3,6 @@ extends SceneTree
 
 const WORLD: PackedScene = preload("res://scenes/maps/open_world.tscn")
 const SCENES: Script = preload("res://scripts/debug/scene_jumper.gd")
-const INSECTS: Script = preload("res://scripts/visual/insect_palettes.gd")
-const BIOME: Script = preload("res://scripts/visual/biome_enemy_palette.gd")
 const OUT: String = "res://output/final_portal/"
 var failures: Array[String] = []
 var checks: int = 0
@@ -127,51 +125,6 @@ func check_rendered_layers() -> void:
 	check(noise_a.get_data() != noise_b.get_data(), "White noise visibly changes over time")
 
 
-func check_palette_contract() -> void:
-	for kind: StringName in [&"tall", &"fly", &"little"]:
-		var colors: Array = INSECTS.PROPOSALS[0][kind] as Array
-		check(colors[0] == "#D2AEC8" and colors[1] == "#70526F" and colors[3] == "#F0E3EB", "Shared light mauve palette for " + str(kind))
-	var slime: PackedColorArray = BIOME.targets(&"slime")
-	check(slime[0] == Color("#315767") and slime[1] == Color("#90DDD0"), "Slime has the requested mint body and dark blue shade")
-	var skull: PackedColorArray = BIOME.targets(&"flying_skull")
-	check(skull == PackedColorArray([Color("#F1934C"), Color("#FEFFE5"), Color("#81173F")]), "Skull original orange and cream are preserved")
-
-
-func capture_enemy_palette() -> void:
-	var gallery: Node2D = Node2D.new()
-	gallery.position = Vector2(1728, 2600)
-	gallery.z_index = 2
-	world.add_child(gallery)
-	var kinds: Array[String] = ["tall", "fly", "little", "flying_skull", "slime"]
-	for index: int in range(kinds.size()):
-		var kind: String = kinds[index]
-		var slot: Node2D = Node2D.new()
-		slot.position.x = float(index - 2) * 64.0
-		gallery.add_child(slot)
-		var visual: CanvasItem = null
-		if index < 3:
-			visual = (load("res://scripts/visual/insect_visual.gd") as Script).new() as AnimatedSprite2D
-			visual.set("kind", StringName(kind))
-			var profile: Resource = load("res://resources/enemies/insects/%s.tres" % kind) as Resource
-			(visual as Node2D).scale = Vector2.ONE * float(profile.get("visual_scale"))
-		else:
-			visual = (load("res://scripts/visual/%s_visual.gd" % kind) as Script).new() as CanvasItem
-		slot.add_child(visual)
-		var label: Label = Label.new()
-		label.position = Vector2(-28, -42)
-		label.size = Vector2(56, 12)
-		label.text = kind.capitalize().replace("Flying ", "")
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		label.add_theme_font_override("font", preload("res://assets/font/determination.ttf"))
-		label.add_theme_font_size_override("font_size", 8)
-		slot.add_child(label)
-	place(gallery.global_position + Vector2(0, 60))
-	await frame_at(gallery.global_position)
-	await capture("enemy_palette")
-	gallery.queue_free()
-	await ticks(2)
-
-
 func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(OUT)
 	if rendered:
@@ -195,7 +148,7 @@ func _run() -> void:
 	check(bool(world.call("is_ground_surface_point", portal.global_position)), "Final portal stands on actual ground")
 	check((portal.get_node("Presentation/Stone") as Sprite2D).texture.resource_path.ends_with("final portal/portal1.png"), "Portal uses only portal1")
 	check(not bool(portal.get("ready_for_final_battle")) and int(portal.get("active_runes")) == 0, "Portal starts locked with no charged runes")
-	check_palette_contract()
+
 	check(not world.has_node("CastleStairs"), "Stair artwork is removed")
 	var left_altar: Node2D = null
 	var right_altar: Node2D = null
@@ -265,8 +218,6 @@ func _run() -> void:
 	first_frame = float(material.get_shader_parameter(&"elapsed"))
 	await ticks(10)
 	check(float(material.get_shader_parameter(&"elapsed")) > first_frame, "White static animates after charging")
-	if rendered:
-		await capture_enemy_palette()
 	place(approach + collision.get_travel())
 	_press_e()
 	for frame: int in range(240):

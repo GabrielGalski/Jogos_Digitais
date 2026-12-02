@@ -1,6 +1,6 @@
-[gd_resource type="Theme" format=3]
+[gd_resource type="Theme" format=3 uid="uid://ycrb5i62r4ad"]
 
-[ext_resource type="FontFile" path="res://assets/font/Fixedsys Excelsior 3.01.ttf" id="1_akpgo"]
+[ext_resource type="FontFile" uid="uid://dkws1tdd808ov" path="res://assets/font/Fixedsys Excelsior 3.01.ttf" id="1_akpgo"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_56y3j"]
 content_margin_left = 8.0

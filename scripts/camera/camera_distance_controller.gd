@@ -46,14 +46,6 @@ func view_index() -> int:
 	return clampi(index, 0, view_count() - 1)
 
 
-static func reset_session(index: int = -1) -> void:
-	var loop: MainLoop = Engine.get_main_loop()
-	if index < 0:
-		loop.remove_meta(SESSION_KEY)
-	else:
-		loop.set_meta(SESSION_KEY, index)
-
-
 func selected_zoom() -> float:
 	return base_zoom / float(presets.call("factor_at", view_index()))
 
@@ -66,11 +58,6 @@ func select_view(index: int) -> void:
 	if is_instance_valid(camera):
 		camera.reset_smoothing()
 		camera.force_update_scroll()
-
-
-func set_base_zoom(value: float) -> void:
-	base_zoom = maxf(value, 0.01)
-	apply_zoom()
 
 
 func apply_zoom(pulse: float = 0.0) -> void:

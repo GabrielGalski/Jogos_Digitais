@@ -33,6 +33,17 @@ func configure(kind: String, subject: Player, height_query: Callable) -> void:
 	cooldown = randf_range(0.0, float(stats.interval))
 
 
+func apply_profile(profile: Resource, stage: int, initialize_health: bool = false) -> void:
+	super(profile, stage, initialize_health)
+	if stats.is_empty():
+		return
+	max_resistance = float(stats.health)
+	if initialize_health:
+		resistance = max_resistance
+	var heavy: bool = bool(stats.get("heavy", false))
+	contact_damage = clampi(contact_damage, 9 if heavy else 6, 12 if heavy else 9)
+
+
 func _ready() -> void:
 	super()
 	# Ground collisions remain physical. Crowd spacing is handled by steering.
@@ -69,6 +80,8 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if dying:
+		return
 	if not is_in_group(&"immobilized_enemies"):
 		_age += delta
 	hit_time = maxf(0.0, hit_time - delta)
@@ -116,6 +129,10 @@ func get_separation_radius() -> float:
 func _emit_remains() -> void:
 	remains_system.call("emit_spirit", get_visual_center_of_mass(), global_position,
 		last_hit_direction, velocity + hit_velocity, variant[1], variant[2])
+
+
+func finishing_color() -> Color:
+	return variant[2] as Color
 
 
 func combat_direction(forward: Vector2, distance: float, delta: float) -> Vector2:
@@ -166,6 +183,7 @@ func _fire() -> void:
 	shot.speed = stats.speed
 	shot.remaining = float(stats.travel) / float(stats.speed)
 	shot.damage = contact_damage
+	shot.glow_color = stats.get("glow", Color.TRANSPARENT)
 	shot.height_query = heights
 	shot._visual_height = float(heights.call(global_position)) if heights.is_valid() else 0.0
 	shot.fire_impact = species == "batilisk"

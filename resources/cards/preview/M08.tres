@@ -4,8 +4,8 @@
 
 [resource]
 script = ExtResource("1_54nip")
-damage = 4.0
-fire_interval = 0.1
+damage = 3.0
+fire_interval = 0.125
 projectile_speed = 340.0
 projectile_lifetime = 0.38
 impact_impulse = 60.0

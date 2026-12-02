@@ -222,7 +222,7 @@ func _run() -> void:
 	check(map.get_node_or_null("CardTable") == null and not paused, "Enter closes the table and resumes the same map")
 	await _key(KEY_ENTER)
 	check(map.get_node_or_null("CardTable") != null, "The preview can be reopened")
-	await _key(KEY_ESCAPE)
+	await _key(KEY_BACKSPACE)
 	await process_frame
 	check(map.get_node_or_null("CardTable") == null and not paused, "Escape closes and restores pause state")
 	print("CARD TABLE REGRESSION: " + ("PASS" if failures == 0 else "FAIL") + " (%d checks)" % checks)

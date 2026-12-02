@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="Monster Booster"
-run/main_scene="res://scenes/dungeon/ldtk_arena.tscn"
+run/main_scene="res://scenes/ui/title_menu.tscn"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="Monster Booster Tutorial"
 config/features=PackedStringArray("4.7", "GL Compatibility")
@@ -21,6 +21,8 @@ config/features=PackedStringArray("4.7", "GL Compatibility")
 GameCursor="*res://scripts/ui/game_cursor.gd"
 SceneJumper="*res://scripts/debug/scene_jumper.gd"
 BoosterRewards="*res://scripts/cards/booster_rewards.gd"
+RunSaves="*res://scripts/game/run_saves.gd"
+PauseMenu="*res://scripts/ui/pause_menu.gd"
 DragonProgress="*res://scripts/bosses/dragon/dragon_progress.gd"
 
 [display]

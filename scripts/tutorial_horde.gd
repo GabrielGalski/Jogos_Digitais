@@ -1,18 +1,19 @@
 extends Node2D
-## Only the opening line enters from below; reinforcements are always offscreen.
+## Reinforcements enter offscreen when the camera leaves room for them.
 signal horde_cleared
 signal spawning_finished
 signal opening_arrived
 signal enemy_spawned(enemy: Minotaur)
 const MINOTAUR: PackedScene = preload("res://scenes/enemies/minotaur.tscn")
-@export var spawn_duration: float = 35.0
-@export var spawn_interval: float = 1.2
-@export var maximum_alive: int = 8
-@export var opening_count: int = 4
+const SFX: Script = preload("res://scripts/audio/horde_audio.gd")
+@export var spawn_duration: float = 23.0
+@export var spawn_interval: float = 0.75
+@export var maximum_alive: int = 10
+@export var opening_count: int = 5
 @export var opening_spacing: float = 29.0
 @export var opening_entrance_speed: float = 100.0
-@export var elite_spawn_interval: float = 1.5
-@export var elite_maximum_alive: int = 4
+@export var elite_spawn_interval: float = 0.95
+@export var elite_maximum_alive: int = 5
 var active: bool = false:
 	set(value):
 		active = value
@@ -32,14 +33,21 @@ var alive: Array[Minotaur] = []
 var total_spawned: int = 0
 var total_killed: int = 0
 var initial_count: int = 0
+var spawn_health_override: float = 0.0
 var last_spawn_was_opening: bool = false
 var target: Player
+var _sfx: SFX
 var chamber: Node2D
 var bounds: Rect2
 var random: RandomNumberGenerator = RandomNumberGenerator.new()
 
 func setup(player: Player, arena: Node2D) -> void:
 	target = player
+	if not is_instance_valid(_sfx):
+		_sfx = SFX.new()
+		_sfx.name = "MinotaurAudio"
+		add_child(_sfx)
+	_sfx.listener = target
 	chamber = arena
 	bounds = Rect2(arena.to_global(player.arena_bounds.position), player.arena_bounds.size * arena.global_scale)
 	random.randomize()
@@ -169,7 +177,20 @@ func _spawn_offscreen(empowered: bool = false) -> void:
 		if safe.has_point(candidate) and not view.has_point(candidate) and can_spawn_at(candidate):
 			_spawn(candidate, empowered)
 			return
-	# No safe offscreen space: postpone this reinforcement, never spawn on Nox.
+	# Wide zoom can show the entire room. Bring reinforcements in at the edge.
+	var fallback: Vector2 = Vector2.INF
+	var farthest: float = 112.0
+	for attempt: int in range(32):
+		var candidate: Vector2 = Vector2(random.randf_range(safe.position.x, safe.end.x), random.randf_range(safe.position.y, safe.end.y))
+		var distance: float = candidate.distance_to(target.global_position)
+		if distance > farthest and can_spawn_at(candidate, 112.0):
+			fallback = candidate
+			farthest = distance
+	if fallback.is_finite():
+		var enemy: Minotaur = _spawn(fallback, empowered)
+		enemy.modulate.a = 0.0
+		var reveal: Tween = enemy.create_tween()
+		reveal.tween_property(enemy, "modulate:a", 1.0, 0.26)
 
 func can_spawn_at(point: Vector2, minimum_player_distance: float = 86.0) -> bool:
 	if not bounds.grow(-16.0).has_point(point) or point.distance_to(target.global_position) < minimum_player_distance:
@@ -187,7 +208,11 @@ func can_spawn_at(point: Vector2, minimum_player_distance: float = 86.0) -> bool
 
 func _spawn(point: Vector2, empowered: bool = false) -> Minotaur:
 	var enemy: Minotaur = MINOTAUR.instantiate() as Minotaur
+	enemy.max_resistance = spawn_health_override if spawn_health_override > 0.0 else (9.0 if empowered else 6.0)
+	enemy.melee_damage = 12 if empowered else 9
+	enemy.movement_speed = 54.0
 	enemy.position = to_local(point)
+	enemy.sfx = _sfx
 	add_child(enemy)
 	enemy.setup(target, chamber, bounds)
 	enemy.set_empowered(empowered)
@@ -200,6 +225,8 @@ func _spawn(point: Vector2, empowered: bool = false) -> Minotaur:
 
 func _on_enemy_died(enemy: Minotaur) -> void:
 	if alive.has(enemy):
+		if is_instance_valid(_sfx):
+			_sfx.queue_horde(&"minotaur", SFX.Event.DEATH, enemy.global_position)
 		alive.erase(enemy)
 		opening_targets.erase(enemy.get_instance_id())
 		total_killed += 1

@@ -248,7 +248,7 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey:
 		var key: InputEventKey = event as InputEventKey
 		if key.pressed and not key.echo:
-			if key.keycode == KEY_ESCAPE or key.physical_keycode == KEY_ESCAPE:
+			if key.keycode == KEY_BACKSPACE or key.physical_keycode == KEY_BACKSPACE:
 				if selected_card != null:
 					return_selected()
 				else:

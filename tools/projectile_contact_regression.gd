@@ -3,8 +3,8 @@ extends SceneTree
 
 const CONTACTS: Script = preload("res://scripts/combat/projectile_enemy_contacts.gd")
 const MINION: PackedScene = preload("res://scenes/enemies/minotaur.tscn")
-const SLIME: PackedScene = preload("res://scenes/dungeon/manifestation_projectile.tscn")
-const RAPID: PackedScene = preload("res://scenes/combat/projectiles/rapid_electric_bullet.tscn")
+const FACTORY: Script = preload("res://scripts/combat/manifestations/manifestation_factory.gd")
+const CATALOG: Script = preload("res://scripts/cards/card_effect_catalog.gd")
 const BOSS: Script = preload("res://scripts/asterion_skybreaker.gd")
 var checks: int = 0
 var failures: int = 0
@@ -51,7 +51,7 @@ func _run() -> void:
 	check(_sweep(Vector2(0, 55), Vector2(130, 55), 3.0).is_empty(), "genuinely outside shot still misses")
 	var shot: Node2D = _slime(Vector2(0, 60))
 	shot.call("_physics_process", 0.5)
-	check(is_equal_approx(enemy.resistance, 9.0) and shot.get("phase") == &"impact_ending", "real fast slime deals grazing damage without tunneling")
+	check(is_equal_approx(enemy.resistance, 9.0) and shot.is_queued_for_deletion(), "real fast slime deals grazing damage without tunneling")
 	shot.call("_physics_process", 0.02)
 	check(is_equal_approx(enemy.resistance, 9.0), "one contact never deals duplicate damage")
 	shot.free()
@@ -60,7 +60,7 @@ func _run() -> void:
 	enemy.resistance = 12.0
 	shot = _slime(Vector2(26, 66))
 	shot.call("_physics_process", 0.016)
-	check(is_equal_approx(enemy.resistance, 9.0) and bool(shot.get("consumed")), "spawn-overlap at close range hits immediately")
+	check(is_equal_approx(enemy.resistance, 9.0) and shot.is_queued_for_deletion(), "spawn-overlap at close range hits immediately")
 	shot.free()
 	# The old ray also misses when its origin is already inside the physical circle.
 	enemy.resistance = 12.0
@@ -68,7 +68,7 @@ func _run() -> void:
 	check(current_scene.get_world_2d().direct_space_state.intersect_ray(raw).is_empty(), "old ray ignores a muzzle starting inside the physical enemy")
 	shot = _slime(Vector2(26, 80))
 	shot.call("_physics_process", 0.016)
-	check(is_equal_approx(enemy.resistance, 9.0) and bool(shot.get("consumed")), "close physical-overlap shot also registers immediately")
+	check(is_equal_approx(enemy.resistance, 9.0) and shot.is_queued_for_deletion(), "close physical-overlap shot also registers immediately")
 	shot.free()
 	enemy.set_empowered(true)
 	check(_sweep(Vector2(0, 60), Vector2(70, 60), 3.0).get("collider") == enemy, "empowered minion has the same forgiving contact")
@@ -76,18 +76,10 @@ func _run() -> void:
 	var behind: Minotaur = _spawn(Vector2(110, 80))
 	await physics_frame
 	check(_sweep(Vector2(0, 66), Vector2(140, 66), 3.0).get("collider") == enemy, "front enemy wins regardless of group order")
-	# Rapid fallback uses the same receiver, rather than a different invisible hit area.
-	var rapid: RapidElectricBullet = RAPID.instantiate() as RapidElectricBullet
-	current_scene.add_child(rapid)
-	rapid.position = Vector2(0, 60)
-	rapid.set_physics_process(false)
-	rapid.card_attack = _attack()
-	rapid.setup(Vector2.RIGHT, effects)
-	rapid.obstacle_mask = 1
-	rapid.movement_speed = 360.0
-	rapid.call("_physics_process", 0.5)
-	check(is_equal_approx(enemy.resistance, 6.0) and is_equal_approx(behind.resistance, 12.0), "rapid projectile uses same broad first contact")
-	rapid.free()
+	shot = _slime(Vector2(0, 60))
+	shot.call("_physics_process", 0.5)
+	check(is_equal_approx(enemy.resistance, 6.0) and is_equal_approx(behind.resistance, 12.0), "live slime damages only the front enemy")
+	shot.free()
 	behind.free()
 	# Expanded hurtboxes cannot stick through cover and bypass a wall.
 	enemy.position = Vector2(63, 80)
@@ -104,7 +96,7 @@ func _run() -> void:
 	var before: float = enemy.resistance
 	shot = _slime(Vector2(0, 80))
 	shot.call("_physics_process", 0.5)
-	check(is_equal_approx(enemy.resistance, before) and bool(shot.get("consumed")), "live shot cannot damage through wall")
+	check(is_equal_approx(enemy.resistance, before) and shot.is_queued_for_deletion(), "live shot cannot damage through wall")
 	shot.free()
 	wall.free()
 	enemy.free()
@@ -160,9 +152,7 @@ func _attack() -> CardAttack:
 
 
 func _slime(at: Vector2) -> Node2D:
-	var shot: Node2D = SLIME.instantiate() as Node2D
-	current_scene.add_child(shot)
-	shot.position = at
+	var shot: Node2D = FACTORY.projectile(CATALOG.MANIFESTATIONS[0], _attack(), current_scene,
+		at, Vector2.RIGHT, effects, null, ProceduralWeaponSpriteFactory.new())
 	shot.set_physics_process(false)
-	shot.call("configure", &"M01", Vector2.RIGHT, _attack(), effects)
 	return shot

@@ -4,9 +4,12 @@ extends CharacterBody2D
 signal died(enemy: Minotaur)
 signal damaged(amount: float, remaining_health: float)
 const MELEE: PackedScene = preload("res://scenes/enemies/attacks/minotaur_melee_attack.tscn")
+const SFX: Script = preload("res://scripts/audio/horde_audio.gd")
+var sfx: SFX
 const FINISHING_RAY: Script = preload("res://scripts/combat/effects/enemy_finishing_ray.gd")
 @export var movement_speed: float = 47.5
 @export var max_resistance: float = 12.0
+@export var melee_damage: int = 6
 @export var attack_range: float = 44.0
 @export var attack_windup: float = 0.38
 @export var attack_interval: float = 2.0
@@ -184,7 +187,7 @@ func _physics_process(delta: float) -> void:
 	if empowered and ram_cooldown <= 0.0 and to_target.length() <= 24.0 and sensor._has_line_of_sight(self, target, target.global_position):
 		var direction: Vector2 = to_target.normalized()
 		if not target.try_parry_enemy_attack(self, target.global_position):
-			target.receive_contact_damage(6, direction, empowered_knockback, self)
+			target.receive_contact_damage(melee_damage, direction, empowered_knockback, self)
 		ram_cooldown = 0.48
 		receive_impact(-direction, 115.0, 0.20)
 		brain.reset_decision_timer()
@@ -230,7 +233,11 @@ func _update_attack(delta: float) -> void:
 	if attack_time >= current_windup and not attack_emitted:
 		attack_emitted = true
 		var direction: Vector2 = global_position.direction_to(target.global_position)
-		var attack: Node2D = MELEE.instantiate() as Node2D
+		var attack: MinotaurMeleeAttack = MELEE.instantiate() as MinotaurMeleeAttack
+		attack.contact_damage = melee_damage
+		if is_instance_valid(sfx):
+			sfx.queue_horde(&"minotaur", SFX.Event.ATTACK, global_position)
+			attack.player_hit.connect(sfx.player_hit.bind(&"minotaur"))
 		add_child(attack)
 		attack.position = direction * 17.0
 		attack.call(&"setup", target, self, direction, attack_range, empowered_knockback if empowered else 0.0)

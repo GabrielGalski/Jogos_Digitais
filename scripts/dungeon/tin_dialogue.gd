@@ -28,27 +28,22 @@ func introduction(route_lines: Array[String], replay: bool = false) -> DialogueS
 	sequence.sequence_id = &"tin_intro_replay" if replay else &"tin_intro"
 	sequence.lines = [
 		_line(_tin, "QUEM BATEU NA TAMPA?!"),
-		_line(_tin, "Ah. Foi você, coisa pequena. Eu estava dormindo."),
-		_line(_nox, "Eu achei que era um baú."),
-		_line(_tin, "E acertou. Mexer com baús por aqui é um perigo."),
-		_line(_tin, "Mas tudo bem. As mímicas da região gostam de conversa e de fichas. Eu conheço o pessoal daqui."),
-		_line(_tin, "Quando tiver duas cartas iguais, volte aqui. Posso me interessar por uma delas."),
-		_line(_tin, "Por ora, siga os caminhos da praça. Termine as hordas dos seis altares para carregar o warp do castelo."),
+		_line(_nox, "⌁"),
+		_line(_tin, "Eu estava dormindo. Mexer com baús por aqui é um perigo. Ainda bem que sou um homem de negócios."),
+		_line(_tin, "As mímicas daqui gostam de conversa e de fichas. Se achar duas cartas iguais, guarde uma pra mim."),
 	]
 	if not replay:
 		var welcome: DialogueLine = _line(_tin, "Tome uma ficha. Pode ser que faça bons negócios com ela.")
 		welcome.event_name = &"tin_intro_delivered"
 		sequence.lines.append(welcome)
-	_append_menu(sequence, "Tem mais alguma coisa que precisa saber?", route_lines)
+	_append_menu(sequence, "Quer que eu te aponte um caminho?", route_lines)
 	return sequence
 
 
 func guide(route: Array[String]) -> DialogueSequence:
 	var sequence: DialogueSequence = DialogueSequence.new()
 	sequence.sequence_id = &"tin_guide"
-	for message: String in route:
-		sequence.lines.append(_line(_tin, message))
-	_append_menu(sequence, "O que precisa saber?", [], true)
+	_append_menu(sequence, "Perdeu o rumo ou veio me contar o que achou?", route, true)
 	return sequence
 
 
@@ -57,23 +52,28 @@ func _append_menu(sequence: DialogueSequence, question: String, route_lines: Arr
 	var menu_index: int = sequence.lines.size()
 	sequence.lines.append(menu)
 	if not route_lines.is_empty():
-		_add_topic(sequence, menu, menu_index, "Qual altar devo enfrentar?", " ".join(route_lines))
-	_add_topic(sequence, menu, menu_index, "Como funcionam os altares?",
-		"Chegue perto de um altar e aperte E. Vença a horda e o altar libera um booster. Para o warp, basta vencer cada altar uma vez.")
-	_add_topic(sequence, menu, menu_index, "Como troco minhas cartas equipadas?",
-		"I abre o equipamento. A Manifestação muda o disparo, a Infusão muda seu efeito e a Mutação dá outro poder a você. R abre o livro da coleção.")
-	_add_topic(sequence, menu, menu_index, "Quais são os controles?",
-		"WASD para andar, Shift para rolar, botão esquerdo para disparar e direito para aparar. E para interagir. Se a Mutação tiver ação, use F.")
-	_add_topic(sequence, menu, menu_index, "Sobre cartas repetidas",
-		"Guarde suas cartas repetidas. Quando minha banca estiver pronta para negociar, podemos conversar sobre elas.")
+		_add_topic(sequence, menu, menu_index if route_lines.size() == 1 else DialogueLine.NEXT_LINE, "Próximo altar", route_lines[0])
+		for index: int in range(1, route_lines.size()):
+			sequence.lines.append(_line(_tin, route_lines[index], menu_index if index == route_lines.size() - 1 else DialogueLine.NEXT_LINE))
+	_add_topic(sequence, menu, menu_index, "Altares e recompensas",
+		"Aperte E no altar e vença a horda. Se aparecer um elite, derrube ele também. Aí você leva dois boosters.")
+	_add_topic(sequence, menu, DialogueLine.NEXT_LINE, "Equipamento e controles",
+		"I abre o equipamento. A Manifestação muda o disparo, a Infusão acrescenta um efeito e a Mutação dá outro poder.")
+	sequence.lines.append(_line(_tin,
+		"WASD para andar, Shift para rolar, botão esquerdo para disparar e direito para aparar. E para interagir. Se a Mutação tiver ação, use F.", menu_index))
+	_add_topic(sequence, menu, menu_index, "Cartas repetidas",
+		"Guarda as cópias por enquanto. Quando eu tiver uma troca boa, a gente conversa.")
 	if allow_replay:
 		var replay: DialogueChoice = DialogueChoice.new()
 		replay.text = "Ouvir nossa primeira conversa"
 		replay.event_name = &"tin_replay_intro"
 		replay.next_line_index = menu_index
 		menu.choices.append(replay)
-	_add_topic(sequence, menu, DialogueLine.END_DIALOGUE, "Até mais.",
-		"Se achar uma peça rara, lembre de quem te deu as direções.")
+	var close: DialogueChoice = DialogueChoice.new()
+	close.text = "Encerrar"
+	close.in_footer = true
+	close.next_line_index = DialogueLine.END_DIALOGUE
+	menu.choices.append(close)
 
 
 func route(world: Node2D, point: Vector2, pedestals: Array, walkable: Dictionary, regional: bool = false) -> Array[String]:

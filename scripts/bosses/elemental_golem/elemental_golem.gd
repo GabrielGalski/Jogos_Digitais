@@ -10,6 +10,9 @@ signal special_finished(sequence: int)
 signal volley_fired(element_index: int, volley_index: int)
 signal defeat_animation_finished
 
+const SFX: Script = preload("res://scripts/audio/horde_audio.gd")
+var _sfx: SFX
+
 const ORB: Script = preload("res://scripts/bosses/elemental_golem/elemental_orb.gd")
 const FLASHES: Script = preload("res://scripts/bosses/elemental_golem/arena_flashes.gd")
 const ATTACK: Script = preload("res://scripts/bosses/elemental_golem/attack_frames.gd")
@@ -89,6 +92,9 @@ func _ready() -> void:
 	position = layout.get("boss_spawn") as Vector2
 	current_platform = int(layout.call("platform_at",layout.to_global(position)))
 	target.defeated.connect(stop_combat)
+	_sfx = SFX.new()
+	_sfx.listener = target
+	add_child(_sfx)
 
 
 func begin() -> void:
@@ -199,6 +205,7 @@ func _update_barrage(delta: float) -> void:
 
 
 func _fire_volley() -> void:
+	_sfx.queue_horde(&"golem_boss", SFX.Event.ATTACK, to_global(ATTACK.MUZZLE))
 	var aim: Vector2 = (global_position+ATTACK.MUZZLE).direction_to(target.global_position)
 	match element:
 		0: # Ice: rotating spokes leave wide angular lanes.
@@ -228,6 +235,7 @@ func _spawn_orb(forward: Vector2, speed: float) -> void:
 
 func _on_orb_damage(amount: float, serial: int) -> void:
 	if state != State.FIRING or serial != _barrage_serial: return
+	_sfx.player_hit(target.surface_world_position(), amount, &"golem_boss")
 	barrage_damage += amount
 	if barrage_damage >= target.max_health*barrage_damage_limit-0.001:
 		_end_barrage()
@@ -257,6 +265,7 @@ func _jump_to(platform: int, for_special: bool) -> void:
 
 func _land() -> void:
 	position = _jump_destination
+	_sfx.queue_horde(&"golem_boss", SFX.Event.ATTACK, global_position)
 	air_height = 0.0
 	sprite.position.y = 0.0
 	(get_node("BodyCollision") as CollisionShape2D).position.y = -20.0
@@ -284,6 +293,8 @@ func _launch_special() -> void:
 	flashes.call("configure",target,layout,element,special_count)
 	projectiles.add_child(flashes)
 	flashes.connect("finished",_finish_special)
+	flashes.connect("beam_activated", func(_index: int) -> void: _sfx.queue_horde(&"golem_boss", SFX.Event.ATTACK, target.surface_world_position()))
+	flashes.connect("player_hit", _sfx.player_hit.bind(&"golem_boss"))
 
 
 func _finish_special() -> void:
@@ -332,6 +343,8 @@ func _enter_defeated() -> void:
 	sprite.position = Vector2.ZERO
 	sprite.modulate = Color.WHITE
 	sprite.play(&"die")
+	_sfx.queue_horde(&"golem_boss", SFX.Event.DEATH, global_position)
+	preload("res://scripts/combat/effects/enemy_finishing_ray.gd").play(self, sprite, FLASHES.COLORS[element])
 	died.emit(self)
 	queue_redraw()
 

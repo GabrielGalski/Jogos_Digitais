@@ -3,6 +3,8 @@ extends Node2D
 
 const SLASH: Script = preload("res://scripts/combat/effects/parry_slash.gd")
 const REVEAL: Shader = preload("res://shaders/player_parry_reveal.gdshader")
+const WINDOW_DISC_RADIUS: float = 12.5
+const WINDOW_DISC_COLOR: Color = Color(0.95, 0.90, 1.0, 0.48)
 @export var parry_window: float = 0.15
 @export var parry_cooldown: float = 0.42
 @export var contact_radius: float = 12.0 * 1.15
@@ -30,6 +32,7 @@ var _camera_offset: Vector2 = Vector2.ZERO
 
 func _ready() -> void:
 	process_physics_priority = 1
+	z_index = 3
 	_reveal_material = ShaderMaterial.new()
 	_reveal_material.shader = REVEAL
 	player.parry = self
@@ -48,6 +51,7 @@ func begin() -> bool:
 		return false
 	remaining = parry_window
 	recovery = parry_cooldown
+	queue_redraw()
 	_scan_nearby()
 	return true
 
@@ -105,6 +109,7 @@ func _scan_nearby() -> void:
 
 
 func _succeed(source: Node2D, recoil: Vector2) -> void:
+	queue_redraw()
 	# End the slide material before capturing the pose restored after parry.
 	body.end_roll()
 	_previous_material = body.material
@@ -142,6 +147,8 @@ func _succeed(source: Node2D, recoil: Vector2) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if remaining > 0.0:
+		queue_redraw()
 	remaining = maxf(0.0, remaining - delta)
 	recovery = maxf(0.0, recovery - delta)
 	if player.dead or player.intro_locked or not combat_enabled:
@@ -161,6 +168,11 @@ func _physics_process(delta: float) -> void:
 		_reveal_material.set_shader_parameter(&"reveal_progress", clampf((feedback_elapsed - 0.09) / 0.15, 0.0, 1.0))
 	if feedback_elapsed >= 0.27 and _motion_distance <= 0.0:
 		cancel()
+
+
+func _draw() -> void:
+	if remaining > 0.0:
+		draw_circle(to_local(body.global_position), WINDOW_DISC_RADIUS, WINDOW_DISC_COLOR)
 
 
 func _begin_motion(direction: Vector2, distance: float, duration: float) -> void:
@@ -202,6 +214,8 @@ func _process(_delta: float) -> void:
 
 
 func cancel() -> void:
+	if remaining > 0.0:
+		queue_redraw()
 	remaining = 0.0
 	if not feedback_active():
 		return

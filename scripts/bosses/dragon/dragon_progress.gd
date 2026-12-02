@@ -19,7 +19,7 @@ func respawn_at_msec() -> int:
 
 
 func record_defeat() -> void:
-	if bool(_rewards.call("record_pedestal_victory", REWARD_ID, RESPAWN_SECONDS, CATALOG.DRAGON_PACK)):
+	if bool(_rewards.call("record_pedestal_victory", REWARD_ID, RESPAWN_SECONDS, CATALOG.DRAGON_PACK, 1)):
 		_reward_round += 1
 		_rewards.call("award_fight", self, _reward_round, true)
 		rewards_changed.emit()
@@ -28,8 +28,3 @@ func record_defeat() -> void:
 func pending_reward() -> Dictionary:
 	var queue: Array = _rewards.call("pending_pedestal_packs", REWARD_ID) as Array
 	return queue.front() if not queue.is_empty() else {}
-
-
-func claim_reward(cards: Array[CardDefinition]) -> void:
-	_rewards.call("claim_pedestal_pack", REWARD_ID, cards)
-	rewards_changed.emit()

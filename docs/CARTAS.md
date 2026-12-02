@@ -96,6 +96,6 @@ Cada booster tem três cartas distintas do set indicado na embalagem. A composi�
 
 A coleção tem 36 cartas, com 16 normais, 13 raras e 7 lendárias. [Plano de balanceamento](PLANO_BALANCEAMENTO_CARTAS.md)
 
-Os altares do mundo aberto sorteiam apenas os volumes 1, 2 e 3. Cada repetição consecutiva multiplica por 0,45 o peso do volume anterior. O Golem e o Vampiro concedem três boosters dos seus respectivos sets por vitória, disponíveis em **B**. O Dragão deposita um booster do próprio set em seu pedestal por derrota. A Ganância da Fera pode sortear qualquer um dos seis sets.
+Os altares do mundo aberto sorteiam apenas os volumes 1, 2 e 3. Cada repetição consecutiva multiplica por 0,45 o peso do volume anterior. Golem, Vampiro e Dragão concedem dois boosters dos seus respectivos sets por vitória. Asterion entrega o Coração de Fúria e um booster extra sorteado entre os volumes iniciais. Esse booster deve ser aberto antes de sair da sala. A Ganância da Fera pode sortear qualquer um dos seis sets.
 
 Os altares rearmam cinco minutos após a vitória e o Dragão reaparece após dez minutos. O contador flutua acima do pedestal durante a espera. Boosters fechados permanecem na fila do pedestal durante a sessão. Quando um altar está pronto para outra horda e ainda tem packs, **E** inicia a luta e o clique no altar abre o próximo pack.

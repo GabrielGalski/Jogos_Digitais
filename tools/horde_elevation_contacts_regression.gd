@@ -1,6 +1,8 @@
 extends SceneTree
 ## Projected hit reception through the same factory used by equipped weapons.
 const ENEMY: Script = preload("res://scripts/enemies/open_world_horde_enemy.gd")
+const SPIRIT: Script = preload("res://scripts/enemies/spirit_ghost.gd")
+const EXPLORATION: Script = preload("res://scripts/enemies/exploration_encounters.gd")
 const CATALOG: Script = preload("res://scripts/enemies/open_world_horde_catalog.gd")
 const CONTACTS: Script = preload("res://scripts/combat/projectile_enemy_contacts.gd")
 const FACTORY: Script = preload("res://scripts/combat/manifestations/manifestation_factory.gd")
@@ -34,7 +36,7 @@ func spawn(species: String, variant: Array, point: Vector2) -> ENEMY:
 	return actor
 
 
-func shoot(actor: ENEMY, model: ProceduralManifestationModel, origin: Vector2, direction: Vector2) -> void:
+func shoot(actor: SPIRIT, model: ProceduralManifestationModel, origin: Vector2, direction: Vector2) -> void:
 	var attack: CardAttack = CardAttack.new()
 	attack.damage = 1.0
 	attack.projectile_speed = 600.0
@@ -43,7 +45,7 @@ func shoot(actor: ENEMY, model: ProceduralManifestationModel, origin: Vector2, d
 	if model.family == ProceduralManifestationModel.Family.PROJECTILE:
 		var shot: Node2D = FACTORY.projectile(model, attack, world, origin, direction, effects, player, sprites)
 		shot.call("_physics_process", 0.16)
-		check(actor.resistance < before, "%s hits %s at height %.1f" % [model.code(), actor.species, actor.floor_height])
+		check(actor.resistance < before, "%s hits %s" % [model.code(), actor.name])
 		shot.free()
 	else:
 		var channel: Node2D = FACTORY.channel(model, world, player, sprites)
@@ -59,10 +61,10 @@ func shoot(actor: ENEMY, model: ProceduralManifestationModel, origin: Vector2, d
 func _run() -> void:
 	world = (load("res://scenes/maps/open_world.tscn") as PackedScene).instantiate() as Node2D
 	world.set("warp_entry_cutscene_enabled", false)
-	world.set("insect_spawns_enabled", false)
+
 	root.add_child(world)
-	for name: String in ["FlyingSkullZones", "SlimeZones"]:
-		world.get_node(name).set_physics_process(false)
+	var exploration: EXPLORATION = world.get_node("ExplorationEncounters") as EXPLORATION
+	exploration.set_physics_process(false)
 	current_scene = world
 	while not bool(world.get("entry_complete")):
 		await process_frame
@@ -110,6 +112,17 @@ func _run() -> void:
 	check(descending.floor_height < upper, "Ramp traversal changes height")
 	check(CONTACTS.damage_center(descending).y > descending.global_position.y - 25.0, "Receiving capsule follows the descent")
 	descending.free()
+	for point: Vector2 in [Vector2(1600, 1400), Vector2(1600, 880)]:
+		for species: String in EXPLORATION.SPECIES:
+			exploration._spawn(species, exploration.to_local(point))
+			var actor: SPIRIT = exploration.actors.back()
+			actor.set_physics_process(false)
+			actor.resistance = 100.0
+			await physics_frame
+			var origin: Vector2 = CONTACTS.damage_center(actor) - Vector2(48, 0)
+			shoot(actor, CONTROLLER.MODELS[0], origin, Vector2.RIGHT)
+			actor.dismiss()
+			await physics_frame
 	world.queue_free()
 	await process_frame
 	print("HORDE_ELEVATION_CONTACTS ", JSON.stringify({"checks": checks, "failures": failures}))

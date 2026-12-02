@@ -11,11 +11,11 @@ const STAKES: Texture2D = preload("res://assets/enemies/golem_elite/Golem_Armor_
 const WARNING: Script = preload("res://scripts/visual/booster_exclamation.gd")
 const FLASH: Shader = preload("res://shaders/white_damage_flash.gdshader")
 const NAVIGATION: Script = preload("res://scripts/enemies/ground_horde_navigation.gd")
-const MAX_HEALTH: float = 42.0
+const MAX_HEALTH: float = 39.0
 const SPEED: float = 36.0
 const CAST_RANGE: float = 172.0
-const CAST_COOLDOWN: float = 3.6
-const WARNING_TIME: float = 0.66
+const CAST_COOLDOWN: float = 4.1
+const WARNING_TIME: float = 0.78
 const STAKE_FRAME_TIME: float = 0.045
 const STAKE_SCALE: float = 2.0
 const STAKE_SPACING: float = 13.0 * STAKE_SCALE
@@ -34,7 +34,7 @@ var _impact_ground: Vector2
 var _impact_height: float
 var _warnings: Array[AnimatedSprite2D] = []
 var _cast_age: float = -1.0
-var _cooldown: float = 1.35
+var _cooldown: float = 2.05
 var _hit_age: float = 1.0
 var _walk_age: float = 0.0
 var _cover: Vector2
@@ -105,6 +105,7 @@ func take_damage(amount: float) -> void:
 	remove_from_group(&"golem_elites")
 	set_physics_process(false)
 	_set_pose(HIT, 4)
+	preload("res://scripts/combat/effects/enemy_finishing_ray.gd").play(self, _sprite, Color("#cbdbfc"))
 	var fade: Tween = create_tween()
 	fade.tween_property(_sprite, "modulate:a", 0.0, 0.22)
 	fade.tween_callback(queue_free)
@@ -138,6 +139,10 @@ func _physics_process(delta: float) -> void:
 		_begin_cast()
 		return
 	_move_to_cover(subject, delta)
+
+
+func needs_reinforcement_lull() -> bool:
+	return _cast_age >= 0.0 or _cooldown > CAST_COOLDOWN - 1.5
 
 
 func _move_to_cover(subject: Vector2, delta: float) -> void:

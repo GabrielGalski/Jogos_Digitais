@@ -10,6 +10,8 @@ const PLUS: Texture2D = preload("res://assets/coins/plus1.png")
 const MINUS: Texture2D = preload("res://assets/coins/minus2.png")
 const FONT: Font = preload("res://assets/font/determination.ttf")
 const PULSE_DURATION: float = 0.7
+const COIN_GAIN: AudioStream = preload("res://assets/audio/ui/coin_gain.wav")
+const COIN_SPEND: AudioStream = preload("res://assets/audio/ui/coin_spend.wav")
 
 var _stack: VBoxContainer
 var _coin: TextureRect
@@ -20,10 +22,16 @@ var _amount: Label
 var _time: float = 0.0
 var _feedback: int = 0
 var _waiting: Array[int] = []
+var _plim: AudioStreamPlayer
 
 
 func _ready() -> void:
 	layer = 55
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_plim = AudioStreamPlayer.new()
+	_plim.name = "CoinPlim"
+	_plim.volume_db = -10.0
+	add_child(_plim)
 	var area: Control = Control.new()
 	add_child(area)
 	area.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -96,6 +104,8 @@ func _update_balance(balance: int, delta: int) -> void:
 	_balance.text = str(balance)
 	if delta == 0:
 		return
+	_plim.stream = COIN_GAIN if delta > 0 else COIN_SPEND
+	_plim.play()
 	_stack.show()
 	if _feedback != 0 and signi(_feedback) == signi(delta) and _time < 0.2 and _waiting.is_empty():
 		_display_delta(_feedback + delta)

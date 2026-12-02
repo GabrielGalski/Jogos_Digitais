@@ -5,6 +5,9 @@ const PERIOD: int = 30 * 60
 const SELL_PRICE: Dictionary[int, Vector2i] = {0: Vector2i(3, 5), 2: Vector2i(5, 10), 3: Vector2i(15, 20)}
 const BUY_PRICE: Dictionary[int, Vector2i] = {0: Vector2i(1, 3), 2: Vector2i(3, 6), 3: Vector2i(10, 15)}
 
+static func protects_last_copy(code: StringName) -> bool:
+	return code in [&"M02", &"I01"]
+
 
 static func cards_by_code() -> Dictionary[StringName, CardDefinition]:
 	var cards: Dictionary[StringName, CardDefinition] = {}

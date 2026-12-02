@@ -67,6 +67,7 @@ var opening_elapsed := 0.0
 var slash: PackSlashController = PackSlashController.new()
 var cut_direction: float = 1.0
 var pieces_released: bool = false
+var table_mode: bool = false
 
 
 func _ready() -> void:
@@ -84,7 +85,8 @@ func open_pack(volume: int, reward: Array[CardDefinition]) -> void:
 	_consumed = false
 	_pack = PACKS[volume - 1]
 	_prepare_pack_art()
-	card_stack.set_reward(_reward, _pack_bounds.size * opening_profile.pack_scale)
+	background.visible = not table_mode
+	card_stack.set_reward(_reward, _pack_bounds.size * opening_profile.pack_scale * (0.95 if table_mode else 1.0))
 	_capture_cursor()
 	show()
 	set_process(true)
@@ -140,12 +142,13 @@ func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_ESCAPE or event.physical_keycode == KEY_ESCAPE:
-			close_viewer()
+		if event.keycode == KEY_BACKSPACE or event.physical_keycode == KEY_BACKSPACE:
+			if not _consumed or card_stack.reveal_step == _reward.size():
+				close_viewer()
 			get_viewport().set_input_as_handled()
 			return
 		if event.keycode == KEY_SPACE or event.physical_keycode == KEY_SPACE:
-			if booster_state == BoosterState.CARDS:
+			if booster_state == BoosterState.CARDS and card_stack.reveal_step == _reward.size():
 				close_viewer()
 			get_viewport().set_input_as_handled()
 			return
@@ -402,8 +405,12 @@ func _cancel_cut() -> void:
 	audio_cue_requested.emit(&"cut_cancelled")
 
 
-func _on_card_presented(_index: int) -> void:
+func _on_card_presented(index: int) -> void:
 	audio_cue_requested.emit(&"card_reveal")
+	if table_mode and index == _reward.size():
+		var settle: Tween = create_tween()
+		settle.tween_interval(0.6)
+		settle.tween_callback(close_viewer)
 
 
 func _on_card_dropped() -> void:
@@ -443,7 +450,7 @@ func _pack_piece(source: Image, region: Rect2i) -> Texture2D:
 
 
 func _fitted_scale() -> float:
-	return opening_profile.pack_scale * _layout_fit()
+	return opening_profile.pack_scale * _layout_fit() * (0.95 if table_mode else 1.0)
 
 
 func _layout_fit() -> float:

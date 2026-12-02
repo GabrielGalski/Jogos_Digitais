@@ -100,7 +100,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if key == null or not key.pressed or key.echo:
 		return
 	var code: Key = key.physical_keycode if key.physical_keycode != KEY_NONE else key.keycode
-	if code == KEY_R or (code == KEY_TAB and level_name == "Room_2"):
+	if code == KEY_TAB:
 		if open_card_collection():
 			get_viewport().set_input_as_handled()
 		return
@@ -115,7 +115,7 @@ func open_card_collection() -> bool:
 	var player: Player = get_node_or_null("Nox") as Player
 	if player == null or player.dead or player.intro_locked:
 		return false
-	if get_tree().get_first_node_in_group(&"card_table_modal") != null:
+	if get_tree().has_group(&"card_table_modal") or get_tree().has_group(DialogueBox.ACTIVE_GROUP):
 		return false
 	var driver: Node = player.get_node_or_null("GameplayKit/Manifestations")
 	if driver != null:
@@ -208,6 +208,10 @@ func _ready() -> void:
 	add_child(hordes)
 	var allowed_cells: Dictionary = _combat_allowed_cells()
 	hordes.call("build", _level_layers, get_node("Nox"), _gameplay, is_sword_ground_point, remains, _terrain_and_warp_height, allowed_cells)
+	if player_hud != null:
+		player_hud.call("bind_hordes", hordes.get("encounters"))
+		if level_name == "Room_2":
+			player_hud.call("show_world_shortcuts")
 	if level_name == LEVEL_NAME:
 		var scene_music: MUSIC = MUSIC.attach_to(self) as MUSIC
 		for encounter: Node in hordes.get("encounters"):

@@ -13,6 +13,7 @@ const FACE_COLOR: Color = Color("#211e20")
 const MATTE_PURPLE: Color = Color("#8963ab")
 const RARE_PURPLE: Color = Color("#a657fa")
 const LEGENDARY_PINK: Color = Color("#ff4aad")
+const TITLE_SIZE: int = 22
 const FRAME_MASK: Texture2D = preload("res://assets/visual/cards/preview/frame_mask.png")
 const FRAME_HALO: Texture2D = preload("res://assets/visual/cards/preview/frame_halo.png")
 const BOLD: FontFile = preload("res://assets/font/PixelifySans-Bold.ttf")
@@ -40,6 +41,7 @@ var _symbol: Sprite2D
 var _title: Label
 var _description: Label
 var _aspect: Label
+var _back: Panel
 
 
 func configure(card: CardDefinition, roomier_text: bool = false) -> void:
@@ -75,13 +77,55 @@ func configure(card: CardDefinition, roomier_text: bool = false) -> void:
 	_title.size.x = title_width
 	_description.position.x = offset.x + (SOURCE_SIZE.x - description_width) * 0.5
 	_description.size.x = description_width
-	var title_height: int = 0
-	for line: int in _title.get_line_count():
-		title_height += _title.get_line_height(line)
-	_description.position.y = _title.position.y + float(title_height) + 10.0
+	var title_height: float = _title_font.get_multiline_string_size(card.display_name,
+		HORIZONTAL_ALIGNMENT_CENTER, title_width, TITLE_SIZE).y
+	_description.position.y = _title.position.y + title_height + 10.0
 	_description.size.y = minf(182.0, _aspect.position.y - _description.position.y - 6.0) if roomier_text else 160.0
 	_aspect.text = ASPECT_NAMES[kind]
 	_aspect.add_theme_color_override("font_color", aspect_color)
+	set_face_down(false)
+
+
+func set_face_down(face_down: bool) -> void:
+	if face_down and _back == null:
+		_build_back()
+	if _back != null:
+		_back.visible = face_down
+	texture = null if face_down else _shadow.texture
+	_halo.visible = not face_down and material != null
+	_symbol.get_parent().visible = not face_down
+	_title.visible = not face_down
+	_description.visible = not face_down
+	_aspect.visible = not face_down
+
+
+func is_face_down() -> bool:
+	return _back != null and _back.visible
+
+
+func _build_back() -> void:
+	var frame := StyleBoxFlat.new()
+	frame.bg_color = Color("#281a2d")
+	frame.border_color = MATTE_PURPLE
+	frame.set_border_width_all(3)
+
+	_back = Panel.new()
+	_back.name = "Back"
+	_back.position = -ART_BOUNDS.size * 0.5
+	_back.size = ART_BOUNDS.size
+	_back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_back.add_theme_stylebox_override("panel", frame)
+	add_child(_back)
+
+	var rune := Line2D.new()
+	rune.position = ART_BOUNDS.size * 0.5
+	rune.points = PackedVector2Array([
+		Vector2(0, -33), Vector2(24, 0), Vector2(0, 33), Vector2(-24, 0)
+	])
+	rune.closed = true
+	rune.width = 3.0
+	rune.default_color = Color("#bca2d1")
+	_back.add_child(rune)
 
 
 func _build_face() -> void:
@@ -112,7 +156,7 @@ func _build_face() -> void:
 	_foil.set_shader_parameter("strength", 0.88)
 
 	_build_aspect_badge()
-	_title = _make_label("CardTitle", Rect2(15.0, 33.0, 178.0, 62.0), _title_font, 22)
+	_title = _make_label("CardTitle", Rect2(15.0, 33.0, 178.0, 62.0), _title_font, TITLE_SIZE)
 	_title.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_title.add_theme_constant_override("line_spacing", 0)

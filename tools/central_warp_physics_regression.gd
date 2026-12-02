@@ -83,7 +83,6 @@ func _run() -> void:
 	var player: Player = arena.get_node("Nox") as Player
 	player.contact_invulnerability = 1000.0
 	player.get_node("GameplayKit").process_mode = Node.PROCESS_MODE_DISABLED
-	arena.get_node("FlyingEyeZones").process_mode = Node.PROCESS_MODE_DISABLED
 	var gate: Node2D = arena.get("_arrival_gate") as Node2D
 	var platform: Node2D = gate.get_node("Platform") as Node2D
 	var elevation: float = float(platform.get("elevation"))

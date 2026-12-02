@@ -44,12 +44,12 @@ func _run() -> void:
 	var map_data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://monster_booster.ldtk")) as Dictionary
 	var definitions: Dictionary = map_data.defs as Dictionary
 	for entity: Dictionary in definitions.entities:
-		_expect(str(entity.identifier) in ["DashGapArea", "GameplayTrigger", "WaterArea", "AmbientArea", "WaterShoreOverride", "Warp", "DoorControl"], "Unexpected character/decorative-door entity remains")
+		_expect(str(entity.identifier) not in ["AmbientArea", "CardTrader"], "Archived entity remains in the LDtk palette")
 	for definition: Dictionary in definitions.layers:
 		var identifier: String = str(definition.identifier)
 		_expect(identifier not in ["Entities", "Collisions"] and not identifier.begins_with("Doors") and not identifier.begins_with("Throne"), "Obsolete layer remains")
 		_expect(not str(definition.doc).is_empty(), "Layer description missing")
 	gameplay.free()
 	if _failures == 0:
-		print("LDTK CLEANUP PASS: utility palette, collision categories, Start, DashGap/area offsets, DoorBlock lock, descriptions, no character/decorative-door/throne layers")
+		print("LDTK CLEANUP PASS: utility palette, collisions, Start, DashGap, DoorBlock, descriptions and no archived entities")
 	quit(0 if _failures == 0 else 1)

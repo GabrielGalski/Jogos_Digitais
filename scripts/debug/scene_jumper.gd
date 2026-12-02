@@ -1,51 +1,12 @@
 extends Node
-## Development-only navigation. Scene controllers retain their own staged skips.
+## Shared scene travel for authored encounters and portals.
 
 const WORLD_SCENE: String = "res://scenes/maps/open_world.tscn"
 const SPIRIT_SCENE: String = "res://scenes/dungeon/ldtk_arena.tscn"
 const ASTERION_SCENE: String = "res://scenes/tutorial_arena.tscn"
 const ELEMENTAL_SCENE: String = "res://scenes/bosses/elemental_golem_arena.tscn"
 const VAMPIRE_SCENE: String = "res://scenes/bosses/vampire_arena.tscn"
-var _dispatch_queued: bool = false
-var _requested_scene: WeakRef = null
 var _swapping: bool = false
-
-
-func _ready() -> void:
-	process_mode = Node.PROCESS_MODE_ALWAYS
-
-
-func _input(event: InputEvent) -> void:
-	if get_tree().get_first_node_in_group(&"card_table_modal") != null:
-		return
-	var key: InputEventKey = event as InputEventKey
-	if key == null or not key.pressed or key.echo:
-		return
-	if key.physical_keycode != KEY_TAB and key.keycode != KEY_TAB:
-		return
-	get_viewport().set_input_as_handled()
-	request_jump()
-
-
-func request_jump() -> void:
-	if _dispatch_queued or _swapping or get_tree().current_scene == null:
-		return
-	_dispatch_queued = true
-	_requested_scene = weakref(get_tree().current_scene)
-	_dispatch.call_deferred()
-
-
-func _dispatch() -> void:
-	_dispatch_queued = false
-	var scene: Node = get_tree().current_scene
-	if scene == null or _requested_scene == null or scene != _requested_scene.get_ref():
-		return
-	for controller: Node in get_tree().get_nodes_in_group(&"scene_jump_controllers"):
-		if controller == scene or scene.is_ancestor_of(controller):
-			controller.call("request_scene_jump")
-			return
-	# F6 previews and legacy scenes can always return to the current playable map.
-	travel_to_scene(scene, WORLD_SCENE)
 
 
 func travel_to_scene(source: Node, destination: String, subject: Player = null) -> bool:

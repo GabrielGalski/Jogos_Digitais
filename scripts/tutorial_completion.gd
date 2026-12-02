@@ -16,6 +16,7 @@ var rewards: Node
 var completed: bool = false
 var _waiting_for_equipment: bool = false
 var _opening_lesson_seen: bool = false
+var _farewell_started: bool = false
 var _opener: Node2D
 var _cutscene_camera: Camera2D
 @onready var nox_bar: Range = $Nox/HP
@@ -72,11 +73,38 @@ func _on_boss_defeated() -> void:
 	if player.dead or encounter.phase != encounter.Phase.BOSS:
 		return
 	encounter.phase = encounter.Phase.VICTORY
+	rewards.call("mark_progress", &"asterion_defeated")
 	_stop_combat()
 	player.intro_locked = true
 	player.velocity = Vector2.ZERO
 	player.knockback_velocity = Vector2.ZERO
 	player.body.set_motion(Vector2.ZERO)
+
+
+func restore_progress() -> void:
+	if not bool(rewards.call("has_progress", &"asterion_defeated")):
+		return
+	boss.call("restore_defeated")
+	encounter.weapon.call("reveal")
+	_stop_combat()
+	if bool(rewards.call("has_progress", &"asterion_complete")):
+		arena.call("enable_exit_warp")
+		completed = true
+		encounter.phase = encounter.Phase.FINISHED
+		return
+	encounter.phase = encounter.Phase.VICTORY
+	if bool(rewards.call("asterion_pack_granted")):
+		if bool(rewards.call("has_asterion_pack")):
+			_place_opener()
+			_opener.set("interaction_enabled", true)
+			_opener.set("action_prompt_enabled", true)
+			encounter.hint.text = "[E] no pedestal · Abra o booster de Asterion"
+			encounter.hint.show()
+		else:
+			_begin_farewell()
+	else:
+		player.intro_locked = true
+		_begin_surrender()
 
 
 func _begin_surrender() -> void:
@@ -124,11 +152,8 @@ func _on_dialogue_finished(sequence_id: StringName) -> void:
 			_start_handoff.call_deferred()
 		&"asterion_pedestal":
 			_finish_handoff.call_deferred()
-		&"asterion_opening_lesson":
-			encounter.dialogue.process_mode = Node.PROCESS_MODE_INHERIT
-			encounter.dialogue.remove_from_group(&"card_table_modal")
-			get_tree().paused = false
-			_start_pack_viewer.call_deferred()
+		&"asterion_farewell":
+			_show_exit_warp.call_deferred()
 
 
 func _on_equipment_closed() -> void:
@@ -142,19 +167,16 @@ func _on_equipment_closed() -> void:
 	inventory.set("tutorial_equip_card", &"")
 	encounter.hint.hide()
 	player.intro_locked = true
-	var lines: Array[String] = ["◎", "Você sabe contar. Ainda faltam três boosters.", "[shake rate=12 level=2]Guardaaaas![/shake] Tragam a mesa!"]
+	var lines: Array[String] = ["◎", "Tá, tá. Ainda te devo um booster.", "[shake rate=12 level=2]Guardaaaas![/shake] Tragam a mesa!"]
 	_say.call_deferred(&"asterion_pack_debt", lines, 0)
 
 
 func _start_handoff() -> void:
 	if encounter.phase != encounter.Phase.VICTORY or is_instance_valid(_opener):
 		return
-	if not bool(rewards.call("queue_asterion_packs")):
-		_say(&"asterion_pack_debt", ["Ainda faltam três boosters."])
-		return
-	if String(rewards.call("next_asterion_pack")).is_empty():
-		_enable_departure()
-		player.intro_locked = false
+	rewards.call("queue_asterion_pack")
+	if not bool(rewards.call("has_asterion_pack")):
+		_begin_farewell()
 		return
 
 	var spot: Vector2 = get_viewport().get_canvas_transform() * arena.to_global(OPENER_POSITION)
@@ -179,19 +201,10 @@ func _start_handoff() -> void:
 		fade_out.tween_property(cover, "color:a", 0.0, 0.16)
 		await fade_out.finished
 		flash.queue_free()
-	var player_camera: Camera2D = boss.camera
-	_cutscene_camera = Camera2D.new()
-	_cutscene_camera.process_callback = Camera2D.CAMERA2D_PROCESS_PHYSICS
-	_cutscene_camera.zoom = player_camera.zoom
-	arena.add_child(_cutscene_camera)
-	_cutscene_camera.global_position = player_camera.get_screen_center_position()
-	_cutscene_camera.make_current()
-	var pan: Tween = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	pan.tween_property(_cutscene_camera, "global_position", arena.to_global(HANDOFF_POSITION), 0.65)
-	await pan.finished
+	await _pan_to(arena.to_global(HANDOFF_POSITION), 0.65)
 	_say(&"asterion_pedestal", [
-		"Estão aí os boosters que eu ia abrir hoje à noite. Um de cada volume.",
-		"É tudo o que eu tenho. Agora me deixa em paz.",
+		"Aí está o booster que eu ia abrir hoje à noite.",
+		"Abre logo. Era o último.",
 	])
 
 func _place_opener() -> void:
@@ -209,59 +222,88 @@ func _place_opener() -> void:
 	_opener.connect("interacted", _open_pedestal_pack)
 
 
-func _finish_handoff() -> void:
-	var player_camera: Camera2D = boss.camera
+func _pan_to(point: Vector2, duration: float) -> void:
+	if not is_instance_valid(_cutscene_camera):
+		var player_camera: Camera2D = boss.camera
+		_cutscene_camera = Camera2D.new()
+		_cutscene_camera.process_callback = Camera2D.CAMERA2D_PROCESS_PHYSICS
+		_cutscene_camera.zoom = player_camera.zoom
+		arena.add_child(_cutscene_camera)
+		_cutscene_camera.global_position = player_camera.get_screen_center_position()
+		_cutscene_camera.make_current()
 	var pan: Tween = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	pan.tween_property(_cutscene_camera, "global_position", player_camera.get_screen_center_position(), 0.5)
+	pan.tween_property(_cutscene_camera, "global_position", point, duration)
 	await pan.finished
+
+
+func _return_to_player() -> void:
+	var player_camera: Camera2D = boss.camera
+	await _pan_to(player_camera.get_screen_center_position(), 0.5)
 	player_camera.make_current()
 	player_camera.reset_smoothing()
 	_cutscene_camera.queue_free()
+	_cutscene_camera = null
+
+
+func _finish_handoff() -> void:
+	await _return_to_player()
 	player.intro_locked = false
 	_opener.set("interaction_enabled", true)
 	_opener.set("action_prompt_enabled", true)
-	encounter.hint.text = "[E] no pedestal · Arraste o mouse pela faixa para abrir"
+	encounter.hint.text = "[E] no pedestal · Abra o booster de Asterion"
 	encounter.hint.show()
 
 
 func _open_pedestal_pack() -> void:
-	if not _opening_lesson_seen:
+	var show_lesson: bool = not _opening_lesson_seen and bool(rewards.call("has_asterion_pack"))
+	if bool(rewards.call("open_table", player, _on_pedestal_pack_closed, Callable(), false, show_lesson)):
 		_opening_lesson_seen = true
 		encounter.hint.hide()
-		encounter.dialogue.process_mode = Node.PROCESS_MODE_ALWAYS
-		encounter.dialogue.add_to_group(&"card_table_modal")
-		get_tree().paused = true
-		_say(&"asterion_opening_lesson", [
-			"[b]ABRIR UM BOOSTER[/b]\nSegure o botão esquerdo e arraste pela faixa do pacote, de uma ponta à outra.",
-			"As cartas vão para a coleção. Depois de ver as cartas, pressione Espaço para voltar.",
-		], -1, null)
-		encounter.dialogue.reveal_current_line()
+
+
+func _on_pedestal_pack_closed() -> void:
+	if encounter.phase != encounter.Phase.VICTORY or _farewell_started:
 		return
-	_start_pack_viewer()
-
-func _start_pack_viewer() -> void:
-	var id: String = rewards.call("next_asterion_pack")
-	if not id.is_empty():
-		if bool(rewards.call("open_pending", player, id, _on_pedestal_pack_closed.bind(id))):
-			encounter.hint.hide()
-
-
-func _on_pedestal_pack_closed(id: String) -> void:
-	var next: String = rewards.call("next_asterion_pack")
-	if next == id:
-		if not completed:
-			encounter.hint.show()
+	if bool(rewards.call("has_asterion_pack")):
+		encounter.hint.text = "[E] no pedestal · Abra o booster de Asterion"
+		encounter.hint.show()
 		return
-	if next.is_empty():
+	if int(rewards.call("table_count")) == 0:
 		_opener.set("interaction_enabled", false)
 		_opener.set("action_prompt_enabled", false)
-	_enable_departure()
+	encounter.hint.hide()
+	_begin_farewell()
 
 
-func _enable_departure() -> void:
+func _begin_farewell() -> void:
+	_farewell_started = true
+	player.intro_locked = true
+	player.velocity = Vector2.ZERO
+	player.knockback_velocity = Vector2.ZERO
+	var actor: Node2D = boss.actor
+	var speaker_position: Vector2 = actor.global_position - Vector2(0, 16)
+	var visual: Sprite2D = boss.visual
+	var screen_bounds: Rect2 = visual.get_global_transform_with_canvas() * visual.get_rect()
+	if not get_viewport().get_visible_rect().intersects(screen_bounds):
+		await _pan_to(speaker_position, 0.65)
+	_say(&"asterion_farewell", [
+		"[shake rate=12 level=2]EI![/shake]",
+		"Já levou tudo que eu tinha. Agora dá logo o fora daqui!",
+	])
+
+
+func _show_exit_warp() -> void:
+	arena.call("prepare_exit_warp")
+	var warp: Node2D = arena.get_node("ExitWarp") as Node2D
+	await _pan_to(warp.global_position, 0.65)
+	await get_tree().create_timer(0.18, false, true).timeout
+	arena.call("enable_exit_warp")
+	await get_tree().create_timer(0.55, false, true).timeout
+	await _return_to_player()
 	completed = true
 	encounter.phase = encounter.Phase.FINISHED
-	arena.call("enable_exit_warp")
+	rewards.call("mark_progress", &"asterion_complete")
+	player.intro_locked = false
 
 
 func _on_player_defeated() -> void:

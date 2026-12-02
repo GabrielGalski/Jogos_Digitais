@@ -57,7 +57,7 @@ func _run() -> void:
 	player.contact_invulnerability = 1000.0
 	var pedestals: Array = world.get_node("HordePedestals").get("pedestals") as Array
 	check(pedestals.size() == 6, "All six authored world altars remain")
-	check(world.has_node("InsectZones") and world.has_node("SlimeZones") and world.has_node("FlyingSkullZones"), "Normal enemy systems remain installed")
+	check(world.has_node("ExplorationEncounters"), "Exploration enemies remain installed")
 	key(KEY_F7, true)
 	key(KEY_F7, false)
 	await ticks(2)

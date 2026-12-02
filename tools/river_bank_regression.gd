@@ -155,11 +155,6 @@ func _run() -> void:
 	player = arena.get_node("Nox") as Player
 	player.set_physics_process(false)
 	player.contact_invulnerability = 1000.0
-	# Keep this visual/shore test independent of ambient encounter simulation.
-	var ambient: Node2D = arena.get_node_or_null("FlyingEyeZones") as Node2D
-	if ambient != null:
-		ambient.process_mode = Node.PROCESS_MODE_DISABLED
-		ambient.hide()
 	for overlay_name: String in ["PlayerHUD", "ArenaUI"]:
 		var overlay: CanvasLayer = arena.get_node_or_null(overlay_name) as CanvasLayer
 		if overlay != null: overlay.hide()

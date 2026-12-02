@@ -81,7 +81,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	match key.physical_keycode if key.physical_keycode != KEY_NONE else key.keycode:
-		KEY_I, KEY_BACKSPACE, KEY_ESCAPE:
+		KEY_I, KEY_BACKSPACE:
 			queue_free()
 		KEY_LEFT:
 			_go_relative(-1)
@@ -309,7 +309,7 @@ func _refresh(focus_id: StringName = &"") -> void:
 	_available.clear()
 	var rewards: Node = get_node("/root/BoosterRewards")
 	for definition: CardDefinition in _all:
-		if int(rewards.call("count", definition.card_id)) <= 0:
+		if not bool(rewards.call("owns", definition)):
 			continue
 		var slot_card: CardDefinition = _equipped[definition.get_kind()]
 		if slot_card == null or definition.card_id != slot_card.card_id:

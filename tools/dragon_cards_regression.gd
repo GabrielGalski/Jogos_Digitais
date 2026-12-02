@@ -273,7 +273,8 @@ func test_balance() -> void:
 		check(is_equal_approx(player.health, 31.4), "%s restores health on the healing phase" % code)
 	var seeking: ProceduralManifestationModel = equip(&"M06")
 	check(is_equal_approx(seeking.card.projectile_lifetime, 0.96) and is_equal_approx(seeking.homing_range, 250.0)
-		and is_equal_approx(seeking.card.fire_interval, 0.28 / 1.0025), "Caçaluz doubles its range and gains 0.25 percent firing cadence")
+		and is_equal_approx(seeking.card.fire_interval, 0.62) and is_equal_approx(seeking.card.damage, 6.0),
+		"Caçaluz retains its increased range with the revised rare-card damage and cadence")
 	target.queue_free()
 	driver.call("select_infusion", -1)
 	driver.call("select_mutation", MutationCard.HERO_SWORD)
@@ -312,7 +313,7 @@ func test_pack() -> void:
 	var pack: Dictionary = progress.call("pending_reward")
 	var cards: Array[CardDefinition] = CATALOG.restore_pack(int(pack.volume), pack.codes)
 	check(int(pack.volume) == CATALOG.DRAGON_PACK and cards.size() == 3
-		and (rewards.call("pending_pedestal_packs", "dragon") as Array).size() == 1, "A Dragon defeat queues one dedicated pack")
+		and (rewards.call("pending_pedestal_packs", "dragon") as Array).size() == 1, "A Dragon defeat queues exactly one dedicated pack")
 	for card: CardDefinition in cards:
 		check(CATALOG.alias(card) in CATALOG.PACK_CODES[CATALOG.DRAGON_PACK - 1], "Dragon pack draws from its set")
 	var viewer: BoosterViewer = VIEWER.instantiate()
@@ -321,7 +322,7 @@ func test_pack() -> void:
 	check((viewer.get("_pack") as Texture2D).resource_path.ends_with("sets/dragon/base.png"), "Dragon booster uses its own artwork")
 	viewer.close_viewer()
 	viewer.queue_free()
-	progress.call("claim_reward", cards)
+	rewards.call("claim_table_pack", str(pack.id))
 	check((progress.call("pending_reward") as Dictionary).is_empty(), "Claiming the pack leaves no duplicate entitled reward")
 
 

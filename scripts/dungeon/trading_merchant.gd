@@ -3,6 +3,7 @@ extends "res://scripts/dungeon/tin_merchant.gd"
 const MARKET: Script = preload("res://scripts/cards/merchant_market.gd")
 const CATALOG: Script = preload("res://scripts/cards/card_effect_catalog.gd")
 const PACK_NAMES: Dictionary[int, String] = {4: "Dragão", 5: "Elementais de Calimshan", 6: "Vampiro"}
+const PROTECTED_CARD_LINE: String = "Sua última cópia? Essa carta é especial pra você. Comprar uma dessas dá azar. Pode guardar."
 const VOICES: Dictionary[StringName, AudioStream] = {
 	&"tan": preload("res://assets/audio/dialogue beeps/bleep014.wav"),
 	&"ton": preload("res://assets/audio/dialogue beeps/bleep018.wav"),
@@ -14,9 +15,18 @@ const REGIONS: Dictionary[StringName, Array] = {
 	&"tun": ["room_2_castle_west", "room_2_castle_east"],
 }
 const INTRO: Dictionary[StringName, String] = {
-	&"tan": "Sou Tan. Tome uma ficha e um booster dos Dark Lords. Vai lá, abre aí pra gente ver o que sai.",
-	&"ton": "Sou Ton. Vendo cartas avulsas. Pegue esta primeira ficha e veja o que trouxe hoje.",
-	&"tun": "Sou Tun. Eu compro cartas de quem cruza a praça. Tome uma ficha pela conversa.",
+	&"tan": "Sou Tan. Pega uma ficha e esse booster dos Dark Lords. Vai lá, abre aí pra gente ver o que sai.",
+	&"ton": "Sou Ton. Vendo cartas avulsas. Toma uma ficha. Se vir uma carta que não conhece, aperte Tab e consulte o catálogo.",
+	&"tun": "Sou Tun. Eu compro cartas. Toma uma ficha pela conversa. Aquele portal só abre quando alguém vence os seis altares. Do outro lado está o Vampiro.",
+}
+const OFFER_LABEL: Dictionary[StringName, String] = {
+	&"tan": "Ver booster à venda", &"ton": "Ver cartas à venda", &"tun": "Vender cartas",
+}
+const TOPIC_LABEL: Dictionary[StringName, String] = {
+	&"tan": "Boosters especiais", &"ton": "Consultar o catálogo", &"tun": "O portal do castelo",
+}
+const ROUTE_LABEL: Dictionary[StringName, String] = {
+	&"tan": "Altares da floresta", &"ton": "Altares do rio", &"tun": "Altares do castelo",
 }
 var _speaker: DialogueSpeaker = DialogueSpeaker.new()
 
@@ -50,11 +60,14 @@ func _sequence(message: String) -> DialogueSequence:
 	return sequence
 
 
-func _choice(sequence: DialogueSequence, title: String, event: StringName = &"", payload: Dictionary = {}) -> void:
+func _choice(sequence: DialogueSequence, title: String, event: StringName = &"", payload: Dictionary = {}, detail: String = "") -> void:
 	var choice: DialogueChoice = DialogueChoice.new()
 	choice.text = title
 	choice.event_name = event
 	choice.event_payload = payload
+	choice.detail = detail
+	choice.in_footer = event.is_empty() or title == "Voltar"
+	choice.prefer_initial_focus = title == "Voltar" and event == &"merchant_catalog"
 	choice.next_line_index = DialogueLine.END_DIALOGUE if event.is_empty() else 0
 	sequence.lines[0].choices.append(choice)
 
@@ -65,15 +78,18 @@ func _main_menu(message: String = "") -> DialogueSequence:
 		if not gift.is_empty():
 			message = "Vai lá, abre aí pra gente ver o que sai."
 		elif merchant_id == &"tan":
-			message = "Gostou do presente? Tenho mais desses. Dá uma olhada no booster que trouxe hoje."
+			message = "Quer ver qual booster trouxe hoje?"
+		elif merchant_id == &"ton":
+			message = "Quer ver as cartas de hoje?"
 		else:
-			message = "Quer negociar ou saber dos altares aqui perto?"
+			message = "Trouxe uma carta ou veio ver se o portal abriu?"
 	var sequence: DialogueSequence = _sequence(message)
 	if not gift.is_empty():
 		_choice(sequence, "Abrir agora", &"merchant_open_pack", {"pack": gift})
-	_choice(sequence, "Ver ofertas" if merchant_id != &"tun" else "Vender cartas", &"merchant_catalog")
-	_choice(sequence, "Altares desta região", &"merchant_route")
-	_choice(sequence, "Abrir depois" if not gift.is_empty() else "Até mais.")
+	_choice(sequence, OFFER_LABEL[merchant_id], &"merchant_catalog")
+	_choice(sequence, TOPIC_LABEL[merchant_id], &"merchant_topic")
+	_choice(sequence, ROUTE_LABEL[merchant_id], &"merchant_route")
+	_choice(sequence, "Guardar para depois" if not gift.is_empty() else "Encerrar")
 	return sequence
 
 
@@ -88,7 +104,7 @@ func _catalog(message: String = "") -> DialogueSequence:
 		if bool(offer.get("used", false)):
 			continue
 		var title: String = "Booster · " + PACK_NAMES[int(offer.volume)] if offer.has("volume") else cards[StringName(offer.code)].display_name
-		_choice(sequence, "%s · %d fichas" % [title, offer.price], &"merchant_review", offer)
+		_choice(sequence, title, &"merchant_review", offer, _coin_price(int(offer.price)))
 	if sequence.lines[0].choices.is_empty() and message.is_empty():
 		sequence.lines[0].text = "Não tenho ofertas disponíveis. Volte em %02d:%02d." % [floori(remaining / 60.0), remaining % 60]
 	_choice(sequence, "Voltar", &"merchant_menu")
@@ -101,7 +117,7 @@ func _review(offer: Dictionary) -> DialogueSequence:
 	var reviewed_count: int = 0
 	var text: String
 	if merchant_id == &"tan":
-		text = "Booster de %s por %d fichas." % [PACK_NAMES[int(offer.volume)], cost]
+		text = "Booster de %s." % PACK_NAMES[int(offer.volume)]
 	else:
 		var card: CardDefinition = MARKET.cards_by_code()[StringName(offer.code)]
 		reviewed_count = int(_session.call("count", card.card_id))
@@ -109,19 +125,30 @@ func _review(offer: Dictionary) -> DialogueSequence:
 			if reviewed_count == 0:
 				_session.call("confirm_offer", merchant_id, str(offer.id), 0)
 				return _catalog("Essa carta não está mais no seu fichário. Achou que eu não ia conferir?")
-			text = "Pago %d fichas por %s. Você tem %d e ficará com %d." % [cost, card.display_name, reviewed_count, reviewed_count - 1]
+			if reviewed_count == 1 and MARKET.protects_last_copy(StringName(offer.code)):
+				return _refuse_last_copy()
+			text = "%s. Cópias depois da venda: %d." % [card.display_name, reviewed_count - 1]
 			if reviewed_count == 1:
 				text += " É sua única cópia."
 				if _is_equipped(card):
-					text += " O slot equipado ficará vazio."
+					text += " Seu espaço de %s ficará vazio." % CardFace.ASPECT_NAMES[card.get_kind()]
 		else:
-			text = "%s · %s · %s. Você tem %d. Preço de %d fichas." % [
-				card.display_name, _set_name(StringName(offer.code)), _rarity(card.rarity), reviewed_count, cost]
+			text = "%s · %s · %s." % [card.display_name, _set_name(StringName(offer.code)), _rarity(card.rarity)]
 	var after: int = balance + (cost if merchant_id == &"tun" else -cost)
 	var sequence: DialogueSequence = _sequence(text + (" Saldo após a troca: %d." % after if after >= 0 else " Faltam %d fichas." % -after))
 	if after >= 0:
-		_choice(sequence, "Vender minha última cópia" if merchant_id == &"tun" and reviewed_count == 1 else "Confirmar",
+		_choice(sequence, ("%s por " % ("Vender" if merchant_id == &"tun" else "Comprar")) + _coin_price(cost),
 			&"merchant_confirm", {"offer": offer, "count": reviewed_count})
+	_choice(sequence, "Voltar", &"merchant_catalog")
+	return sequence
+
+
+func _coin_price(amount: int) -> String:
+	return "%d ficha%s" % [amount, "" if amount == 1 else "s"]
+
+
+func _refuse_last_copy() -> DialogueSequence:
+	var sequence: DialogueSequence = _sequence(PROTECTED_CARD_LINE)
 	_choice(sequence, "Voltar", &"merchant_catalog")
 	return sequence
 
@@ -169,13 +196,13 @@ func _finish_trade(payload: Dictionary) -> DialogueSequence:
 					driver.call(methods[card.get_kind()], -1)
 			return _catalog("Negócio fechado.")
 		&"missing":
-			return _catalog("Essa carta não está mais no seu fichário. Achou que eu não ia conferir?")
+			return _catalog("Essa carta não está mais com você. Eu confiro antes de pagar.")
+		&"protected":
+			return _refuse_last_copy()
 		&"changed":
 			return _review(offer)
 		&"insufficient":
 			return _review(offer)
-		&"save_error":
-			return _catalog("Não consegui registrar a troca. Seu saldo e suas cartas continuam como estavam.")
 		_:
 			return _catalog("Essa oferta acabou. Dê uma olhada nas que estão disponíveis.")
 
@@ -187,7 +214,7 @@ func _regional_route() -> DialogueSequence:
 		var encounter: Node2D = pedestal.get("encounter")
 		if encounter != null and str(encounter.get("encounter_id")) in REGIONS[merchant_id] and not bool(encounter.get("has_cleared_once")):
 			regional.append(pedestal)
-	var message: String = "Você já venceu os altares daqui. Pode voltar quando estiverem prontos."
+	var message: String = "Você já venceu os altares daqui."
 	if not regional.is_empty():
 		# Reuse the actual world route and the referenced altar direction.
 		var directions: Array[String] = _guide.route(_world, _player.global_position, regional, _walkable, true)
@@ -195,9 +222,30 @@ func _regional_route() -> DialogueSequence:
 	var extra: Dictionary[StringName, String] = {
 		&"tan": " Na floresta, os caminhos abrem em clareiras perto dos dois altares.",
 		&"ton": " Siga pela margem e use as pontes para cruzar. O altar mais ao sul abre o warp do Golem.",
-		&"tun": " Os altares ficam nos dois lados do castelo. O portal do Vampiro só abre quando os seis altares responderem.",
+		&"tun": " Tem um altar de cada lado do castelo.",
 	}
 	var sequence: DialogueSequence = _sequence(message + extra[merchant_id])
+	_choice(sequence, "Voltar", &"merchant_menu")
+	return sequence
+
+
+func _topic() -> DialogueSequence:
+	var message: String
+	match merchant_id:
+		&"tan":
+			message = "Os boosters especiais são do Dragão, dos Elementais de Calimshan ou do Vampiro. O pacote diz de qual coleção vêm as cartas. O resto é surpresa."
+		&"ton":
+			message = "Fecha a conversa e aperta Tab. Procure a carta pelo nome no catálogo pra ver o que ela faz."
+		&"tun":
+			var portal: Node = _world.get_node_or_null("FinalPortal")
+			var left: int = 6 - int(portal.get("completed_altars")) if portal != null else 6
+			if left == 0:
+				message = "Os seis altares já foram vencidos. Chegue perto do portal e aperte E. O Vampiro está do outro lado."
+			elif left == 1:
+				message = "Ainda falta vencer um altar. Só então o portal do Vampiro abre."
+			else:
+				message = "Ainda faltam %d altares. Vença cada um uma vez e o portal do Vampiro abre." % left
+	var sequence: DialogueSequence = _sequence(message)
 	_choice(sequence, "Voltar", &"merchant_menu")
 	return sequence
 
@@ -218,6 +266,8 @@ func _on_dialogue_event(event: StringName, payload: Dictionary) -> void:
 			_show.call_deferred(_finish_trade(payload))
 		&"merchant_route":
 			_show.call_deferred(_regional_route())
+		&"merchant_topic":
+			_show.call_deferred(_topic())
 		&"merchant_open_pack":
 			_open_pack.call_deferred(str(payload.pack))
 
@@ -236,4 +286,4 @@ func _open_pack(pack_id: String) -> void:
 
 func _after_gift() -> void:
 	if can_interact() and str(_session.call("merchant_gift_pending")).is_empty():
-		_start_conversation()
+		_start_box(_main_menu("E aí, saiu coisa boa? Quando eu tiver outro desses, você sabe onde me achar."), false)

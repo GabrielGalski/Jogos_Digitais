@@ -114,6 +114,7 @@ func take_damage(amount: float) -> void:
 	_flash_material.set_shader_parameter(&"flash_amount", 1.0)
 	if health <= 0.0:
 		_stop()
+		preload("res://scripts/combat/effects/enemy_finishing_ray.gd").play(self, art, Color("#e7b87b"))
 		if is_instance_valid(sfx):
 			sfx.play_elite(DEFEAT, global_position, 3.0)
 		var fade: Tween = create_tween()
