@@ -1,7 +1,8 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/dungeon/ldtk_arena.tscn" id="arena"]
 [ext_resource type="Resource" path="res://resources/visual/water/open_world_river.tres" id="river"]
+[ext_resource type="Script" path="res://scripts/audio/open_world_music.gd" id="music"]
 
 [node name="OpenWorld" instance=ExtResource("arena")]
 level_name = "Room_2"
@@ -11,3 +12,9 @@ water_profile = ExtResource("river")
 shore_foam_enabled = true
 river_contour_enabled = true
 river_edge_softness_px = 1.0
+
+[node name="OpenWorldMusic" type="AudioStreamPlayer" parent="."]
+process_mode = 3
+volume_db = -20.0
+bus = &"WorldMusic"
+script = ExtResource("music")

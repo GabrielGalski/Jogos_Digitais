@@ -2,6 +2,8 @@ extends Node
 ## Owns the first conversation, weapon reveal, minion encounter and return to throne.
 enum Phase { INTRO, REVEAL, ARMED_DIALOGUE, OPENING, HORDE, RETURN, CHALLENGE, BOSS, VICTORY, FINISHED, LOST }
 const COMPLETION: PackedScene = preload("res://scenes/tutorial_completion.tscn")
+const MUSIC: Script = preload("res://scripts/audio/scene_music.gd")
+var _music: MUSIC
 var completion: Node
 @export var weapon_reveal_duration: float = 1.4
 @export var return_distance: float = 52.0
@@ -31,6 +33,9 @@ func setup(owner_boss: Node2D, arena: Node2D, owner_player: Player, box: Dialogu
 		child.process_mode = Node.PROCESS_MODE_PAUSABLE
 	boss = owner_boss
 	player = owner_player
+	_music = MUSIC.attach_to(self) as MUSIC
+	boss.defeated.connect(_music.fade_out.bind(0.65))
+	player.defeated.connect(_music.fade_out)
 	dialogue = box
 	weapon = player.get_node("GameplayKit") as Node2D
 	weapon.call("bind_effects", effects)
@@ -74,6 +79,7 @@ func on_dialogue_finished(sequence_id: StringName) -> void:
 		horde.start_horde()
 	elif phase == Phase.CHALLENGE and sequence_id == challenge_dialogue.sequence_id:
 		phase = Phase.BOSS
+		_music.play_track(MUSIC.HARD_BOSS, 0.45, MUSIC.HARD_BOSS_PEAK)
 		player.heal_full()
 		weapon.set_combat_enabled(true)
 		boss._start_from_throne()
@@ -105,6 +111,7 @@ func _on_opening_arrived() -> void:
 	if phase != Phase.OPENING:
 		return
 	phase = Phase.HORDE
+	_music.play_track(MUSIC.HEAVY_BATTLE, 1.05)
 	player.intro_locked = false
 	weapon.set_combat_enabled(true)
 	effects.camera_feedback_enabled = true
@@ -135,6 +142,7 @@ func request_boss_skip() -> bool:
 func prepare_scene_jump() -> void:
 	# Prevent delayed dialogue/combat callbacks from starting another tutorial step.
 	phase = Phase.FINISHED
+	_music.fade_out(0.25)
 	skip_requested = false
 	completion.call("_stop_combat")
 	dialogue.close_dialogue()
@@ -144,6 +152,7 @@ func skip_to_boss() -> void:
 	if phase >= Phase.BOSS:
 		return
 	phase = Phase.BOSS
+	_music.play_track(MUSIC.HARD_BOSS, 0.45, MUSIC.HARD_BOSS_PEAK)
 	player.get_node("BoosterShooter").set("cutscene_aim_target", Vector2.INF)
 	player.heal_full()
 	return_approach_started = true

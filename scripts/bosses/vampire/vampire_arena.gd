@@ -32,7 +32,10 @@ const PERIMETER: Array[Vector2] = [
 var entry_player_state: Dictionary = {}
 var battle_started: bool = false
 var won: bool = false
+const MUSIC: Script = preload("res://scripts/audio/scene_music.gd")
+
 var boss: BOSS
+var _music: MUSIC
 var _gate: StaticBody2D
 var _gate_locked: bool = false
 var _starfield: ShaderMaterial
@@ -50,6 +53,8 @@ func _ready() -> void:
 	process_physics_priority = 5
 	_build_collision()
 	player.position = arrival
+	_music = MUSIC.attach_to(self) as MUSIC
+	player.defeated.connect(_music.fade_out)
 	player.set_respawn_position(arrival)
 	player.movement_speed = 94.3
 	player.arena_bounds = ARENA.merge(STAIRS)
@@ -172,6 +177,7 @@ func _physics_process(_delta: float) -> void:
 		battle_started = true
 		_set_gate_locked(true)
 		boss.begin()
+		_music.play_track(MUSIC.HARD_BOSS, 0.0, MUSIC.HARD_BOSS_PEAK)
 		_boss_bar.show()
 
 
@@ -207,6 +213,7 @@ func _on_boss_defeated() -> void:
 	if won:
 		return
 	won = true
+	_music.fade_out(0.65)
 	get_node("/root/BoosterRewards").call("queue_pack", CARD_CATALOG.VAMPIRE_PACK, 3)
 	get_node("/root/BoosterRewards").call("award_fight", self, 1, true)
 	_boss_bar.hide()

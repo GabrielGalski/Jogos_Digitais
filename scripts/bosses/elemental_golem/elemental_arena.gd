@@ -13,6 +13,7 @@ const TRANSITION: Script = preload("res://scripts/visual/warp_transition.gd")
 const DEFEAT: Script = preload("res://scripts/visual/player_defeat.gd")
 const PLAYER_HUD: PackedScene = preload("res://scenes/ui/player_life_hud.tscn")
 const BOSS_BAR: PackedScene = preload("res://scenes/ui/asterion_boss_bar.tscn")
+const MUSIC: Script = preload("res://scripts/audio/scene_music.gd")
 const CARD_CATALOG: Script = preload("res://scripts/cards/card_effect_catalog.gd")
 @export var fall_invulnerability_duration: float = 1.0
 @export var platform_dash_distance: float = 128.0
@@ -25,6 +26,7 @@ var boss_remains_state: Dictionary = {}
 var boss_remains: Sprite2D = null
 var player: Player = null
 var boss: CharacterBody2D = null
+var _music: MUSIC
 var layout: Node2D = null
 var projectiles: Node2D = null
 var entrance: Node2D = null
@@ -94,6 +96,8 @@ func _ready() -> void:
 		boss.call("restore_defeated")
 		_create_boss_remains()
 	_build_hud()
+	_music = MUSIC.attach_to(self) as MUSIC
+	player.defeated.connect(_music.fade_out)
 	defeat = DEFEAT.new() as CanvasLayer
 	defeat.name = "PlayerDefeat"
 	defeat.set("exit_action",leave_arena)
@@ -140,6 +144,7 @@ func _physics_process(_delta: float) -> void:
 		battle_started = true
 		boss_bar.show()
 		boss.call("begin")
+		_music.play_track(MUSIC.HEAVY_BATTLE, 0.0, MUSIC.HEAVY_BATTLE_PEAK)
 
 
 func _recover_from_void() -> void:
@@ -175,6 +180,7 @@ func _on_boss_defeated(_actor: Node2D) -> void:
 	if won:
 		return
 	won = true
+	_music.fade_out(0.65)
 	get_node("/root/BoosterRewards").call("queue_pack", CARD_CATALOG.ELEMENTAL_PACK, 3)
 	get_node("/root/BoosterRewards").call("award_fight", self, 1, true)
 	boss_bar.hide()
@@ -224,6 +230,7 @@ func request_scene_jump() -> void:
 func leave_arena() -> void:
 	if _leaving: return
 	_leaving = true
+	_music.fade_out(0.28)
 	entry_complete = false
 	boss.call("stop_combat")
 	if player.dead:

@@ -2,6 +2,7 @@ extends Node2D
 
 const MAP_PATH: String = "res://monster_booster.ldtk"
 const LEVEL_NAME: String = "Room_0"
+const MUSIC: Script = preload("res://scripts/audio/scene_music.gd")
 const PLAYER_SCENE: PackedScene = preload("res://scenes/player.tscn")
 const GAMEPLAY_KIT: Script = preload("res://scripts/combat/player_gameplay_kit.gd")
 const TILE_SIZE: int = 16
@@ -207,6 +208,13 @@ func _ready() -> void:
 	add_child(hordes)
 	var allowed_cells: Dictionary = _combat_allowed_cells()
 	hordes.call("build", _level_layers, get_node("Nox"), _gameplay, is_sword_ground_point, remains, _terrain_and_warp_height, allowed_cells)
+	if level_name == LEVEL_NAME:
+		var scene_music: MUSIC = MUSIC.attach_to(self) as MUSIC
+		for encounter: Node in hordes.get("encounters"):
+			if bool(encounter.call("is_ghost_tutorial")):
+				encounter.connect(&"started", scene_music.play_track.bind(MUSIC.HORDE, 0.85))
+				encounter.connect(&"cleared", scene_music.fade_out.bind(0.38))
+				encounter.connect(&"aborted", scene_music.fade_out.bind(0.38))
 	var pedestals: Node2D = HORDE_PEDESTALS.new() as Node2D
 	pedestals.name = "HordePedestals"
 	add_child(pedestals)
