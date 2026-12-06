@@ -8,23 +8,21 @@ const HURT_WINDOW: float = 0.085
 const LOOP_LEVEL: float = -21.0
 const DASH: AudioStream = preload("res://assets/audio/player/nox/dash.wav")
 const HURT: AudioStream = preload("res://assets/audio/player/nox/hurt.wav")
-const STEPS: Array[AudioStream] = [
-	preload("res://assets/audio/player/nox/step_01.wav"),
-	preload("res://assets/audio/player/nox/step_02.wav"),
-]
+const STEP: AudioStream = preload("res://assets/audio/player/nox/bubble_step.wav")
+const SLIME_SHOT: AudioStream = preload("res://assets/audio/weapons/manifestations/m01/slime_shot.wav")
 const SHOTS: Dictionary[StringName, AudioStream] = {
-	&"M01": preload("res://assets/audio/weapons/manifestations/m01/fire.wav"),
-	&"M02": preload("res://assets/audio/weapons/manifestations/m02/fire.wav"),
+	&"M01": SLIME_SHOT,
+	&"M02": SLIME_SHOT,
 	&"M05": preload("res://assets/audio/weapons/manifestations/m05/fire.wav"),
-	&"M06": preload("res://assets/audio/weapons/manifestations/m06/fire.wav"),
-	&"M07": preload("res://assets/audio/weapons/manifestations/m07/fire.wav"),
+	&"M06": preload("res://assets/audio/weapons/manifestations/m06/homing_shot.wav"),
+	&"M07": preload("res://assets/audio/weapons/manifestations/m07/ember_shot.wav"),
 	&"M09": preload("res://assets/audio/weapons/manifestations/m09/fire.wav"),
-	&"M10": preload("res://assets/audio/weapons/manifestations/m10/fire.wav"),
-	&"M11": preload("res://assets/audio/weapons/manifestations/m11/fire.wav"),
+	&"M10": preload("res://assets/audio/weapons/manifestations/m10/blades_shot.wav"),
+	&"M11": preload("res://assets/audio/weapons/manifestations/m07/ember_shot.wav"),
 }
 const ACCENTS: Dictionary[StringName, AudioStream] = {
 	&"M02": preload("res://assets/audio/weapons/manifestations/m02/first_blast.wav"),
-	&"M09": preload("res://assets/audio/weapons/manifestations/m09/split.wav"),
+	&"M09": preload("res://assets/audio/cards/crystal.wav"),
 }
 const CHANNELS: Dictionary[StringName, Array] = {
 	&"M04": [
@@ -49,7 +47,6 @@ var _channel_edge: AudioStreamPlayer
 var _loop: AudioStreamPlayer
 var _loops: Dictionary[StringName, AudioStreamWAV] = {}
 var _distance: float = 0.0
-var _step_index: int = 0
 var _shot_index: int = 0
 var _hurt_left: float = 0.0
 var _elite_left: float = 0.0
@@ -102,8 +99,7 @@ func _on_walked(distance: float) -> void:
 	if _distance < STEP_DISTANCE:
 		return
 	_distance = fposmod(_distance, STEP_DISTANCE)
-	_play(_step, STEPS[_step_index], -27.0, randf_range(0.96, 1.04))
-	_step_index = 1 - _step_index
+	_play(_step, STEP, -27.0)
 
 
 func _on_dash_started() -> void:
