@@ -13,11 +13,12 @@ signal skybreaker_finished
 signal health_changed(current: float, maximum: float)
 signal defeated
 signal defeat_animation_finished
+const RUN_DIFFICULTY: Script = preload("res://scripts/game/run_difficulty.gd")
 const FINISHING_RAY: Script = preload("res://scripts/combat/effects/enemy_finishing_ray.gd")
 
 @export_category("Combat balance")
-@export var max_resistance: float = 195.0
-var health: float = 195.0
+@export var max_resistance: float = 156.0
+var health: float = 156.0
 var damage_flash: Tween
 enum State {
 	SITTING,
@@ -188,6 +189,7 @@ func _ready() -> void:
 	_landing_warning.z_index = ACTOR_DRAW_LAYER + 1
 	_landing_warning.hide()
 	add_child(_landing_warning)
+	max_resistance = RUN_DIFFICULTY.enemy_health(max_resistance)
 	health = max_resistance
 	dialogue_box.dialogue_finished.connect(_on_intro_dialogue_finished)
 	# Arena composition installs the shared melee/sword kit in its parent's _ready.

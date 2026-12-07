@@ -44,6 +44,8 @@ func _ready() -> void:
 
 
 func play(arriving: bool, actor: Player) -> void:
+	const SFX: Script = preload("res://scripts/audio/game_sfx.gd")
+	SFX.play(get_tree().root, SFX.TELEPORT, -21.0, &"Master", 2200)
 	_restore_actor()
 	_actor = actor
 	_arriving = arriving

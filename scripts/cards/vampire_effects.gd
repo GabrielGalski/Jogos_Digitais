@@ -75,6 +75,8 @@ func activate(runtime: CardCombatRuntime) -> bool:
 			if _remaining(runtime, &"U11") > 0.0 or get_child_count() > 0:
 				return false
 			runtime.cooldowns[&"U11"] = PROCESSION_COOLDOWN
+			const SFX: Script = preload("res://scripts/audio/game_sfx.gd")
+			SFX.play(self, SFX.BATS, -23.0, &"WeaponSFX")
 			for index: int in range(4):
 				var bat: BAT = BAT.new()
 				bat.player = player

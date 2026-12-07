@@ -177,6 +177,8 @@ func _begin(move: StringName, pivot: Vector2, strike_frame: int, radius: float, 
 
 
 func _strike() -> void:
+	const SFX: Script = preload("res://scripts/audio/game_sfx.gd")
+	SFX.play(self, SFX.BLADES, -25.0, &"WeaponSFX", 180)
 	if _move == &"stab":
 		if is_instance_valid(_target) and _can_reach(_target, _reach):
 			_hit(_target)

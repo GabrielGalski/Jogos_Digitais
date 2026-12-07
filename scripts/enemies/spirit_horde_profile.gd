@@ -8,12 +8,11 @@ extends Resource
 @export var open_world_kill_limit: int = 90
 @export var open_world_minimum_duration: float = 15.0
 @export var open_world_time_limit: float = 60.0
-@export var open_world_maximum_alive: int = 48
-@export var open_world_maximum_projectiles: int = 96
+@export var open_world_maximum_alive: int = 28
+@export var open_world_maximum_projectiles: int = 44
 @export var open_world_projectiles_per_enemy: int = 3
-@export var open_world_initial_pack: int = 12
-@export var open_world_spawn_interval: float = 0.6
-@export var open_world_reinforcements: int = 2
+@export var open_world_initial_pack: int = 8
+@export var open_world_spawn_interval: float = 0.48
 enum MinibossKind { BONE_BELL, CENTIPEDE, RANDOM }
 @export var miniboss_kind: MinibossKind = MinibossKind.RANDOM
 @export_range(0.0, 1.0, 0.01) var miniboss_spawn_chance: float = 0.20

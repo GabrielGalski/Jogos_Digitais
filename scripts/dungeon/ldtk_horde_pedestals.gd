@@ -21,6 +21,7 @@ static func support_regions(layers: Array, size_multiplier: float = 1.0) -> Arra
 
 
 func build(layers: Array, player: Player, encounters: Array, terrain_height: Callable) -> void:
+	y_sort_enabled = true
 	for layer: Dictionary in layers:
 		if not bool(layer.get("visible", true)):
 			continue

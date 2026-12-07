@@ -1,5 +1,6 @@
 extends Control
 
+const RUN_DIFFICULTY: Script = preload("res://scripts/game/run_difficulty.gd")
 const PLAZA: VideoStream = preload("res://assets/visual/title/plaza_loop.ogv")
 const PLAZA_STILL: Texture2D = preload("res://assets/visual/title/plaza_still.png")
 const LOGO: Texture2D = preload("res://assets/visual/title/monster_booster.svg")
@@ -12,6 +13,9 @@ var _prior_cursor_visibility: bool
 var _prior_mouse_mode: Input.MouseMode
 var _column: VBoxContainer
 var _save_panel: PanelContainer
+var _name_panel_half_height: float
+var _credits_panel: CenterContainer
+var _credits_button: Button
 var _cover: ColorRect
 var _loading: bool = false
 @onready var _saves: Node = get_node("/root/RunSaves")
@@ -57,6 +61,8 @@ func _ready() -> void:
 	var resume: Button = _add_button(column, &"Continue", "Continuar")
 	resume.pressed.connect(_show_slots.bind(false))
 	_refresh_continue()
+	_credits_button = _add_button(column, &"Credits", "Créditos")
+	_credits_button.pressed.connect(_show_credits)
 	var exit: Button = _add_button(column, &"Quit", "Sair")
 	exit.pressed.connect(get_tree().quit)
 	start.grab_focus()
@@ -109,6 +115,7 @@ func _add_button(column: VBoxContainer, button_name: StringName, label: String) 
 	button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	column.add_child(button)
+	button.pressed.connect(_click)
 	button.mouse_entered.connect(func() -> void:
 		if not button.disabled:
 			button.grab_focus()
@@ -177,16 +184,72 @@ func _input(event: InputEvent) -> void:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	var key: InputEventKey = event as InputEventKey
-	if key == null or not key.pressed or key.keycode != KEY_ESCAPE or _save_panel == null:
+	if key == null or not key.pressed or key.echo or key.keycode != KEY_ESCAPE:
+		return
+	if is_instance_valid(_credits_panel):
+		get_viewport().set_input_as_handled()
+		_close_credits()
+		return
+	if _save_panel == null:
 		return
 	get_viewport().set_input_as_handled()
 	var cancel_delete: Button = _save_panel.get_node_or_null("DeleteConfirmation/CancelDelete") as Button
-	if cancel_delete != null:
+	if _save_panel.has_node("DifficultyChoice"):
+		_back_to_save_name()
+	elif cancel_delete != null:
 		cancel_delete.pressed.emit()
 	elif _save_panel.find_child("SaveName", true, false) != null:
 		_show_slots(true)
 	else:
 		_close_slots()
+
+
+func _show_credits() -> void:
+	if is_instance_valid(_credits_panel):
+		return
+	_column.hide()
+	_credits_panel = CenterContainer.new()
+	_credits_panel.name = "CreditsPanel"
+	_credits_panel.theme = _column.theme
+	_credits_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_credits_panel)
+	_credits_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	var panel: PanelContainer = PanelContainer.new()
+	panel.custom_minimum_size = Vector2(314, 174)
+	var frame: StyleBoxFlat = _button_box(Color("#25182b"), Color("#725071"))
+	frame.content_margin_top = 14
+	frame.content_margin_bottom = 14
+	frame.content_margin_left = 16
+	frame.content_margin_right = 16
+	panel.add_theme_stylebox_override(&"panel", frame)
+	_credits_panel.add_child(panel)
+	var contents: VBoxContainer = VBoxContainer.new()
+	contents.alignment = BoxContainer.ALIGNMENT_CENTER
+	contents.add_theme_constant_override(&"separation", 12)
+	panel.add_child(contents)
+
+	for line: String in ["Créditos", "Desenvolvido por Gabriel Galski Machado"]:
+		_add_credit_line(contents, line)
+	_add_credit_line(contents, "Jogos digitais 2026/02")
+	var back: Button = _add_button(contents, &"Back", "Voltar")
+	back.pressed.connect(_close_credits)
+	back.grab_focus()
+
+
+func _add_credit_line(parent: VBoxContainer, text: String) -> void:
+	var label: Label = Label.new()
+	label.text = text
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	parent.add_child(label)
+
+
+func _close_credits() -> void:
+	_credits_panel.hide()
+	_credits_panel.queue_free()
+	_credits_panel = null
+	_column.show()
+	_credits_button.grab_focus()
 
 
 func _show_slots(creating: bool) -> void:
@@ -248,9 +311,14 @@ func _show_slots(creating: bool) -> void:
 		var occupied: bool = slots.has(slot)
 		var item: Button = Button.new()
 		item.name = "Slot%d" % slot
-		item.text = str(slots[slot]) if occupied else "Espaço %d · Vazio" % slot
+		if occupied:
+			var saved: Dictionary = _saves.call("read_slot", slot)
+			var mode: String = "Facilitada" if saved.get("difficulty") == RUN_DIFFICULTY.EASY else "Normal"
+			item.text = "%s\n%s" % [slots[slot], mode]
+		else:
+			item.text = "Espaço %d · Vazio" % slot
 		item.tooltip_text = item.text
-		item.custom_minimum_size.y = 23
+		item.custom_minimum_size.y = 35 if occupied else 23
 		item.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		item.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		item.disabled = occupied == creating
@@ -265,10 +333,12 @@ func _show_slots(creating: bool) -> void:
 			erase.custom_minimum_size = Vector2(22, 16)
 			erase.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 			row.add_child(erase)
+			erase.pressed.connect(_click)
 			erase.pressed.connect(_confirm_delete.bind(slot, str(slots[slot]), creating, erase))
 			item.pressed.connect(_load_slot.bind(slot))
 		else:
 			item.pressed.connect(_ask_name.bind(slot))
+		item.pressed.connect(_click)
 	initial_focus.grab_focus()
 
 
@@ -283,7 +353,9 @@ func _close_slots() -> void:
 func _ask_name(slot: int) -> void:
 	var slot_list: Control = _save_panel.get_child(0) as Control
 	slot_list.hide()
+	_name_panel_half_height = _save_panel.offset_bottom
 	var content: VBoxContainer = VBoxContainer.new()
+	content.name = "SaveNameForm"
 	content.add_theme_constant_override("separation", 7)
 	content.alignment = BoxContainer.ALIGNMENT_CENTER
 	_save_panel.add_child(content)
@@ -303,22 +375,122 @@ func _ask_name(slot: int) -> void:
 	status.add_theme_color_override("font_color", Color("#f1b7ce"))
 	status.hide()
 	content.add_child(status)
-	var create: Button = _add_button(content, &"CreateSave", "Criar")
+	var create: Button = _add_button(content, &"CreateSave", "Continuar")
 	var back: Button = _add_button(content, &"BackToSlots", "Voltar")
 	var submit: Callable = func() -> void:
 		if _loading:
 			return
-		var problem: String = _saves.call("create_slot", slot, input.text)
+		var problem: String = _saves.call("validate_slot_name", slot, input.text)
 		if not problem.is_empty():
 			status.text = problem
 			status.show()
 			input.grab_focus()
 			return
-		_load_slot(slot)
+		_show_difficulty_choice(slot, input.text.strip_edges())
 	create.pressed.connect(submit)
 	input.text_submitted.connect(func(_value: String) -> void: submit.call())
 	back.pressed.connect(func() -> void: _show_slots(true))
 	input.grab_focus()
+
+
+func _show_difficulty_choice(slot: int, save_name: String) -> void:
+	(_save_panel.get_node("SaveNameForm") as Control).hide()
+	_save_panel.offset_left = -207.0
+	_save_panel.offset_right = 207.0
+	_save_panel.offset_top = -110.0
+	_save_panel.offset_bottom = 110.0
+	var content: VBoxContainer = VBoxContainer.new()
+	content.name = "DifficultyChoice"
+	content.alignment = BoxContainer.ALIGNMENT_CENTER
+	content.add_theme_constant_override("separation", 8)
+	_save_panel.add_child(content)
+	_add_credit_line(content, "Escolha a dificuldade")
+
+	var options: HBoxContainer = HBoxContainer.new()
+	options.add_theme_constant_override("separation", 12)
+	content.add_child(options)
+	var normal: Button = _difficulty_option(options, &"NormalDifficulty", "Normal",
+		"A experiência original do jogo, com desafios equilibrados e progressão conforme planejada. Recomendado para jogadores experientes com jogos bullet hell e roguelike.")
+	var easy: Button = _difficulty_option(options, &"EasyDifficulty", "Facilitada",
+		"Uma experiência mais acessível, com desafios reduzidos para jogadores que preferem uma jornada menos exigente.")
+	var status: Label = Label.new()
+	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	status.add_theme_color_override("font_color", Color("#f1b7ce"))
+	status.hide()
+	content.add_child(status)
+	_add_credit_line(content, "[Esc] Voltar")
+
+	var submit: Callable = func(difficulty: String) -> void:
+		if _loading:
+			return
+		var problem: String = _saves.call("create_slot", slot, save_name, difficulty)
+		if not problem.is_empty():
+			status.text = problem
+			status.show()
+			return
+		_load_slot(slot)
+	normal.pressed.connect(submit.bind(RUN_DIFFICULTY.NORMAL))
+	easy.pressed.connect(submit.bind(RUN_DIFFICULTY.EASY))
+	normal.grab_focus()
+
+
+func _difficulty_option(parent: HBoxContainer, button_name: StringName, caption: String, description: String) -> Button:
+	var column: VBoxContainer = VBoxContainer.new()
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.add_theme_constant_override("separation", 8)
+	parent.add_child(column)
+	var card: PanelContainer = PanelContainer.new()
+	card.custom_minimum_size.y = 134.0
+	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var frame: StyleBoxFlat = _button_box(Color("#2a1b2c"), Color("#b68836"))
+	frame.content_margin_left = 11.0
+	frame.content_margin_right = 11.0
+	frame.content_margin_top = 11.0
+	frame.content_margin_bottom = 10.0
+	card.add_theme_stylebox_override("panel", frame)
+	column.add_child(card)
+	var content: VBoxContainer = VBoxContainer.new()
+	content.add_theme_constant_override("separation", 8)
+	card.add_child(content)
+	var heading: Label = Label.new()
+	heading.text = caption
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.add_theme_color_override("font_color", Color("#f6d670"))
+	content.add_child(heading)
+	var details: Label = Label.new()
+	details.text = description
+	details.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	details.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	details.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	details.add_theme_font_size_override("font_size", 10)
+	details.add_theme_constant_override("line_spacing", 3)
+	content.add_child(details)
+	var button: Button = _add_button(column, button_name, caption)
+	button.custom_minimum_size.y = 24.0
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for state: StringName in [&"normal", &"hover", &"pressed", &"focus"]:
+		var style: StyleBoxFlat = _button_box(
+			Color("#3d2942") if state == &"normal" else Color("#513847"),
+			Color("#b68836") if state == &"normal" else Color("#f6d670"))
+		style.set_corner_radius_all(0)
+		if state == &"focus":
+			style.draw_center = false
+		button.add_theme_stylebox_override(state, style)
+	return button
+
+
+func _back_to_save_name() -> void:
+	var choice: Control = _save_panel.get_node("DifficultyChoice") as Control
+	_save_panel.remove_child(choice)
+	choice.queue_free()
+	_save_panel.offset_left = -94.0
+	_save_panel.offset_right = 94.0
+	_save_panel.offset_top = -_name_panel_half_height
+	_save_panel.offset_bottom = _name_panel_half_height
+	var form: Control = _save_panel.get_node("SaveNameForm") as Control
+	form.show()
+	(form.get_node("SaveName") as LineEdit).grab_focus()
 
 
 func _confirm_delete(slot: int, save_name: String, creating: bool, erase: Button) -> void:
@@ -363,6 +535,8 @@ func _confirm_delete(slot: int, save_name: String, creating: bool, erase: Button
 
 
 func _show_error(message: String) -> void:
+	const SFX: Script = preload("res://scripts/audio/game_sfx.gd")
+	SFX.play(self, SFX.DENIED, -19.0, &"Master", 150)
 	var dialog: AcceptDialog = AcceptDialog.new()
 	dialog.title = "Save"
 	dialog.dialog_text = message
@@ -371,6 +545,11 @@ func _show_error(message: String) -> void:
 	dialog.confirmed.connect(dialog.queue_free)
 	dialog.canceled.connect(dialog.queue_free)
 	dialog.popup_centered()
+
+
+func _click() -> void:
+	const SFX: Script = preload("res://scripts/audio/game_sfx.gd")
+	SFX.ui_click(self)
 
 
 func _load_slot(slot: int) -> void:

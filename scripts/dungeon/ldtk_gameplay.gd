@@ -19,6 +19,7 @@ var gap_cells: Dictionary[Vector2i, bool] = {}
 var gap_rects: Array[Rect2] = []
 var start_position: Vector2 = Vector2.ZERO
 var has_start: bool = false
+var external_gap_recovery: bool = false
 var doors_locked: bool = true
 var _gap_area: Area2D
 var _end_area: Area2D
@@ -116,6 +117,8 @@ func _on_gap_entered(body: Node2D) -> void:
 
 
 func _check_gap(body: Node2D) -> void:
+	if external_gap_recovery:
+		return
 	if not body.has_method(&"is_dashing") or bool(body.call(&"is_dashing")):
 		return
 	if not is_gap_point(to_local(body.global_position)):

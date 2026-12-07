@@ -107,3 +107,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			_visual.call("set_active", false)
 		get_viewport().set_input_as_handled()
 		travel_requested.emit(self)
+	elif str(data.get("WarpId", "")) == "final" and is_instance_valid(actor) \
+			and not actor.dead and not actor.intro_locked and not condition_satisfied() \
+			and supports_feet(actor.to_global(Vector2(0, 3))):
+		const SFX: Script = preload("res://scripts/audio/game_sfx.gd")
+		SFX.play(self, SFX.DENIED, -20.0, &"Master", 320)
+		get_viewport().set_input_as_handled()

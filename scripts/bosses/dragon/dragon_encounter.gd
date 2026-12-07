@@ -3,6 +3,7 @@ extends CharacterBody2D
 
 signal combat_changed
 
+const RUN_DIFFICULTY: Script = preload("res://scripts/game/run_difficulty.gd")
 const ORB = preload("res://scripts/bosses/dragon/dragon_orb.gd")
 const METEOR = preload("res://scripts/bosses/dragon/dragon_meteor.gd")
 const HUD: PackedScene = preload("res://scenes/ui/asterion_boss_bar.tscn")
@@ -55,6 +56,7 @@ var ground_query: Callable
 var terrain_height_query: Callable
 var state: State = State.WAITING
 var health: float = MAX_HEALTH
+var max_health: float = MAX_HEALTH
 var phase_count: int = 0
 
 var _progress: Node
@@ -131,6 +133,8 @@ static func build(layers: Array, subject: Player, is_ground: Callable, terrain_h
 
 
 func _ready() -> void:
+	max_health = RUN_DIFFICULTY.enemy_health(MAX_HEALTH)
+	health = max_health
 	set_meta(&"is_boss", true)
 	z_index = 3
 	collision_layer = 0
@@ -173,7 +177,7 @@ func _ready() -> void:
 	_bar = HUD.instantiate() as Control
 	(_bar.get_node("Name") as Label).text = "Dragão"
 	_health_bar = _bar.get_node("HP") as Range
-	_health_bar.max_value = MAX_HEALTH
+	_health_bar.max_value = max_health
 	_health_bar.value = health
 	hud_layer.add_child(_bar)
 	_bar.hide()
@@ -433,7 +437,7 @@ func _reset_encounter() -> void:
 	global_position = _home
 	reset_physics_interpolation()
 	state = State.WAITING
-	health = MAX_HEALTH
+	health = max_health
 	phase_count = 0
 	_notice = 0.0
 	_spin = 0.0
@@ -450,7 +454,7 @@ func _reset_encounter() -> void:
 func take_damage(amount: float) -> void:
 	if state not in [State.HUNT, State.RETREAT, State.BARRAGE] or not _subject_in_encounter() or amount <= 0.0:
 		return
-	var threshold: float = MAX_HEALTH * (0.5 - 0.25 * float(phase_count)) if phase_count < 2 else 0.0
+	var threshold: float = max_health * (0.5 - 0.25 * float(phase_count)) if phase_count < 2 else 0.0
 	# The two flyovers happen even when a single hit would cross both thresholds.
 	health = maxf(threshold, health - amount)
 	_health_bar.value = health

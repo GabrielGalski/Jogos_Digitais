@@ -9,6 +9,8 @@ const TILE_SIZE: int = 16
 const MAP_GEOMETRY: Script = preload("res://scripts/dungeon/ldtk_map_geometry.gd")
 const LEVEL_COMPOSITION: Script = preload("res://scripts/dungeon/ldtk_level_composition.gd")
 const GAMEPLAY: Script = preload("res://scripts/dungeon/ldtk_gameplay.gd")
+const GHOST_TRAVERSAL: Script = preload("res://scripts/dungeon/ghost_tutorial_traversal.gd")
+const GHOST_GROUND: Script = preload("res://scripts/visual/ghost_tutorial_ground.gd")
 const TEXTURE_SOURCE: Script = preload("res://scripts/dungeon/ldtk_texture_source.gd")
 const LEAVES: Script = preload("res://scripts/dungeon/ldtk_leaves.gd")
 const FALLING_LEAVES: Script = preload("res://scripts/visual/falling_leaves.gd")
@@ -37,6 +39,7 @@ const ENEMY_REMAINS: Script = preload("res://scripts/visual/enemy_remains.gd")
 const HORDE_PEDESTALS: Script = preload("res://scripts/dungeon/ldtk_horde_pedestals.gd")
 const OPEN_WORLD_PEDESTAL_SCALE: float = 1.5
 const FINAL_PORTAL: Script = preload("res://scripts/dungeon/final_portal.gd")
+const WORLD_GUIDE: Script = preload("res://scripts/dungeon/open_world_guide.gd")
 const TRADING_MERCHANT: Script = preload("res://scripts/dungeon/trading_merchant.gd")
 const MERCHANT_TINTS: Dictionary[String, Color] = {
 	"MerchantTan": Color("#c7acdf"),
@@ -63,6 +66,7 @@ signal warp_travel_failed(reason: String)
 var entry_complete: bool = false
 var last_warp_error: String = ""
 var entry_player_state: Dictionary = {}
+var respawned_from_defeat: bool = false
 @export var arrival_warp_id: String = ""
 @export var warp_entry_cutscene_enabled: bool = true
 @export_range(0.2,3.0,0.05) var warp_arrival_duration: float = 0.6
@@ -213,6 +217,10 @@ func _ready() -> void:
 		if level_name == "Room_2":
 			player_hud.call("show_world_shortcuts")
 	if level_name == LEVEL_NAME:
+		var traversal: GHOST_TRAVERSAL = GHOST_TRAVERSAL.new() as GHOST_TRAVERSAL
+		traversal.name = "GhostTutorialTraversal"
+		add_child(traversal)
+		traversal.configure(self, get_node("Nox") as Player, _gameplay as GAMEPLAY)
 		var scene_music: MUSIC = MUSIC.attach_to(self) as MUSIC
 		for encounter: Node in hordes.get("encounters"):
 			if bool(encounter.call("is_ghost_tutorial")):
@@ -236,6 +244,11 @@ func _ready() -> void:
 		final_portal.call("configure", self, _level_layers, hordes.get("encounters"))
 		var merchants: Array[Node2D] = _build_merchants(pedestals.get("pedestals"), allowed_cells)
 		_add_exploration_enemies(allowed_cells, remains, pedestals.get("pedestals"), final_portal, merchants)
+		var guide: WORLD_GUIDE = WORLD_GUIDE.new()
+		guide.name = "OpenWorldGuide"
+		add_child(guide)
+		guide.configure(self, get_node("Nox") as Player, _gameplay, pedestals.get("pedestals"),
+			boss_journey, final_portal, allowed_cells, _level_layers)
 	if lighting_profile != null:
 		var lighting: CanvasLayer = ROOM_LIGHTING.new() as CanvasLayer
 		lighting.name = "RoomLighting"
@@ -411,7 +424,7 @@ func _build_ldtk_level() -> bool:
 		if BRIDGES.is_bridge_decoration(layer_name):
 			continue
 		var is_floor: bool = layer_name == "Floor" or layer_name.begins_with("Floor_")
-		var castle_decoration: bool = layer_name in ["Floor_CastleDirt", "Floor_CastleStone"]
+		var floor_decoration: bool = layer_name in ["Floor_CastleDirt", "Floor_CastleStone", "Floor_PitCracks", "Floor_CastlePathMarks"]
 		var project_ramps: bool = layer_name not in ["Floor_Paths", "Floor_Grass", "Floor_GrassBorders"]
 		if layer_name.begins_with("Walls") or layer_name.begins_with("Objects") or layer_name in ["Borders", "Barriers", "Fences"]:
 			continue
@@ -442,7 +455,7 @@ func _build_ldtk_level() -> bool:
 			if is_floor and bool(_gameplay.call("is_gap_cell", cell)):
 				continue
 			if is_floor:
-				if not castle_decoration:
+				if not floor_decoration:
 					_floor_cells[cell] = true
 					_min_cell.x = mini(_min_cell.x, cell.x)
 					_min_cell.y = mini(_min_cell.y, cell.y)
@@ -458,8 +471,8 @@ func _build_ldtk_level() -> bool:
 			var depth: int = int(stack_counts.get(cell, 0))
 			stack_counts[cell] = depth + 1
 			var raised: int = 0
-			# The pit atlas already draws the raised ledge and its faces in place.
-			if (is_floor and layer_name != "Floor_Pit") or layer_name == "TerrainStairs":
+			# The pit and its cracks are painted at their visible height in LDtk.
+			if (is_floor and layer_name not in ["Floor_Pit", "Floor_PitCracks"]) or layer_name == "TerrainStairs":
 				var tile_center: Vector2 = to_global(Vector2(cell * TILE_SIZE) + Vector2.ONE * 8.0)
 				# Keep roads and their painted borders together at the ramp approaches.
 				raised = roundi(float(_elevation.call("height_at", tile_center, project_ramps)))
@@ -496,6 +509,12 @@ func _build_ldtk_level() -> bool:
 			# Continue the same cloud shapes behind the trees outside the level;
 			# the solid background must not cut them off at a straight map edge.
 			backdrop.material = (cloud_shadows.get("palette_materials") as Dictionary).get(4) as ShaderMaterial
+	if level_name == LEVEL_NAME:
+		var ghost_ground: GHOST_GROUND = GHOST_GROUND.new() as GHOST_GROUND
+		ghost_ground.name = "GhostTutorialGround"
+		add_child(ghost_ground)
+		var ghost_atlas: Texture2D = _textures.call("get_texture", "res://assets/tiles/floor/floor_tileset.png") as Texture2D
+		ghost_ground.configure(map_root, ghost_atlas)
 	_add_pedestal_support(layers)
 	if river_contour_enabled and not automatic_water:
 		_river_contour = RIVER_CONTOUR.new() as Node2D
@@ -655,12 +674,14 @@ func _layer_z_index(layer_name: String) -> int:
 		"Floor_Grass": return -19
 		"Floor_GrassBorders": return -17
 		"Floor_StonePaths": return -17
+		"Floor_CastlePathMarks": return -17
 		"Floor_CastleDirt": return -16
 		"CastleRampTransitions": return -16
 		"Floor_CastleStone": return -15
 		"Floor_Paths": return -18
 		"Floor_WarpPlaza": return -18
 		"Floor_Pit": return -15
+		"Floor_PitCracks": return -14
 		"Floor_Bridges": return -16
 		"TerrainFaces": return -17
 		"TerrainCliffRim": return -18
@@ -740,6 +761,9 @@ func _add_player_and_controls() -> void:
 			shooter.set("card_runtime",entry_player_state.card_runtime)
 		shooter.set("cooldown",float(entry_player_state.get("cooldown",0.0)))
 		player.health_changed.emit(player.health,player.max_health)
+	if level_name == "Room_2":
+		player.max_health = 100.0
+		player.heal_full()
 
 
 func is_sword_ground_point(world_point: Vector2) -> bool:

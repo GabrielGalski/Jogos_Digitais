@@ -62,7 +62,7 @@ func capture_checkpoint(properties: Dictionary = {}) -> void:
 func _on_defeated() -> void:
 	if active:
 		return
-	if bool(get_node("/root/RunSaves").call("is_active")):
+	if bool(get_node("/root/RunSaves").call("is_active")) or _arena.get_node_or_null("OpenWorldGuide") != null:
 		capture_checkpoint(_checkpoint_properties)
 	active = true
 	_previous_scale = Engine.time_scale
@@ -214,6 +214,8 @@ func retry() -> void:
 		next_scene.set(key, _checkpoint_properties[key])
 	if "entry_player_state" in next_scene:
 		next_scene.set("entry_player_state", _checkpoint_state.duplicate(true))
+	if "respawned_from_defeat" in next_scene:
+		next_scene.set("respawned_from_defeat", true)
 	var tree: SceneTree = get_tree()
 	var parent: Node = _arena.get_parent()
 	_restore_clock()

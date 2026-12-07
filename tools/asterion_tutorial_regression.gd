@@ -212,7 +212,7 @@ func _run() -> void:
 	await process_frame
 	var reticle: Sprite2D = arena.get_node("ArenaUI/Crosshair")
 	check(not reticle.visible, "Dialogue hides the tutorial reticle")
-	check(box.name_label.get_parent() == box.body_text.get_parent() and box.name_label.horizontal_alignment == HORIZONTAL_ALIGNMENT_LEFT, "Speaker name is left aligned inside the text box")
+	check(box.name_label.get_parent().get_parent() == box.body_text.get_parent() and box.name_label.horizontal_alignment == HORIZONTAL_ALIGNMENT_LEFT, "Speaker name is left aligned inside the text box")
 	await capture("dialogue")
 	await finish_dialogue(box)
 	check(await wait_until(func() -> bool: return box.is_dialogue_active()), "Weapon reveal resumes the armed dialogue")
@@ -425,10 +425,11 @@ func _run() -> void:
 	var equipment: Node = get_first_node_in_group(&"card_table_modal")
 	if equipment != null:
 		var equipped: Array = equipment.get("_equipped") as Array
-		var available: Array = equipment.get("_available") as Array
 		for card: CardDefinition in expected:
+			equipment.call("_select_aspect", card.get_kind())
+			var available: Array = equipment.get("_available") as Array
 			var in_slot: bool = equipped.any(func(active: CardDefinition) -> bool: return active != null and active.card_id == card.card_id)
-			check(in_slot or card in available, "The obtained card is available or equipped in the world")
+			check(in_slot or card in available, "The obtained card is equipped or appears under its aspect")
 		equipment.queue_free()
 		await process_frame
 	var new_session: REWARDS = REWARDS.new()

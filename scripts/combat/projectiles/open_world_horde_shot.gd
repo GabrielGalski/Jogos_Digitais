@@ -7,6 +7,10 @@ var sheet: Texture2D
 var frames: int
 var fire_impact: bool
 var art: Sprite2D
+var pool_species: StringName
+var pool_shooter_id: int
+var pooled: bool = false
+static var _halo_material: CanvasItemMaterial
 
 
 func _ready() -> void:
@@ -41,11 +45,39 @@ func _add_halo() -> void:
 	halo.show_behind_parent = true
 	halo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	halo.modulate = Color(glow_color, 0.32)
-	var light: CanvasItemMaterial = CanvasItemMaterial.new()
-	light.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	halo.material = light
+	if _halo_material == null:
+		_halo_material = CanvasItemMaterial.new()
+		_halo_material.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	halo.material = _halo_material
 	art.add_child(halo)
 	art.self_modulate = Color(1.2, 1.2, 1.2)
+
+
+func reactivate() -> void:
+	faction = &"monsters"
+	reflected = false
+	consumed = false
+	_age = 0.0
+	_previous_target = target.global_position
+	add_to_group(&"enemy_projectiles")
+	add_to_group(&"parryable_projectiles")
+	_update_art()
+	show()
+	set_physics_process(true)
+
+
+func dismiss() -> void:
+	if not pooled:
+		super()
+		return
+	if consumed:
+		return
+	consumed = true
+	set_physics_process(false)
+	hide()
+	remove_from_group(&"enemy_projectiles")
+	remove_from_group(&"parryable_projectiles")
+	get_parent().call_deferred("recycle_horde_projectile", self)
 
 
 func _physics_process(delta: float) -> void:

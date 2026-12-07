@@ -1,0 +1,152 @@
+{
+  "version": 2,
+  "width": 480,
+  "height": 480,
+  "fps": 30,
+  "cards": {
+    "I01": {
+      "video": "res://assets/cards/showcase/I01/clip.ogv",
+      "poster": "res://assets/cards/showcase/I01/poster.png"
+    },
+    "I02": {
+      "video": "res://assets/cards/showcase/I02/clip.ogv",
+      "poster": "res://assets/cards/showcase/I02/poster.png"
+    },
+    "I03": {
+      "video": "res://assets/cards/showcase/I03/clip.ogv",
+      "poster": "res://assets/cards/showcase/I03/poster.png"
+    },
+    "I04": {
+      "video": "res://assets/cards/showcase/I04/clip.ogv",
+      "poster": "res://assets/cards/showcase/I04/poster.png"
+    },
+    "I05": {
+      "video": "res://assets/cards/showcase/I05/clip.ogv",
+      "poster": "res://assets/cards/showcase/I05/poster.png"
+    },
+    "I06": {
+      "video": "res://assets/cards/showcase/I06/clip.ogv",
+      "poster": "res://assets/cards/showcase/I06/poster.png"
+    },
+    "I07": {
+      "video": "res://assets/cards/showcase/I07/clip.ogv",
+      "poster": "res://assets/cards/showcase/I07/poster.png"
+    },
+    "I08": {
+      "video": "res://assets/cards/showcase/I08/clip.ogv",
+      "poster": "res://assets/cards/showcase/I08/poster.png"
+    },
+    "I09": {
+      "video": "res://assets/cards/showcase/I09/clip.ogv",
+      "poster": "res://assets/cards/showcase/I09/poster.png"
+    },
+    "I10": {
+      "video": "res://assets/cards/showcase/I10/clip.ogv",
+      "poster": "res://assets/cards/showcase/I10/poster.png"
+    },
+    "I11": {
+      "video": "res://assets/cards/showcase/I11/clip.ogv",
+      "poster": "res://assets/cards/showcase/I11/poster.png"
+    },
+    "I12": {
+      "video": "res://assets/cards/showcase/I12/clip.ogv",
+      "poster": "res://assets/cards/showcase/I12/poster.png"
+    },
+    "I13": {
+      "video": "res://assets/cards/showcase/I13/clip.ogv",
+      "poster": "res://assets/cards/showcase/I13/poster.png"
+    },
+    "M01": {
+      "video": "res://assets/cards/showcase/M01/clip.ogv",
+      "poster": "res://assets/cards/showcase/M01/poster.png"
+    },
+    "M02": {
+      "video": "res://assets/cards/showcase/M02/clip.ogv",
+      "poster": "res://assets/cards/showcase/M02/poster.png"
+    },
+    "M04": {
+      "video": "res://assets/cards/showcase/M04/clip.ogv",
+      "poster": "res://assets/cards/showcase/M04/poster.png"
+    },
+    "M05": {
+      "video": "res://assets/cards/showcase/M05/clip.ogv",
+      "poster": "res://assets/cards/showcase/M05/poster.png"
+    },
+    "M06": {
+      "video": "res://assets/cards/showcase/M06/clip.ogv",
+      "poster": "res://assets/cards/showcase/M06/poster.png"
+    },
+    "M07": {
+      "video": "res://assets/cards/showcase/M07/clip.ogv",
+      "poster": "res://assets/cards/showcase/M07/poster.png"
+    },
+    "M08": {
+      "video": "res://assets/cards/showcase/M08/clip.ogv",
+      "poster": "res://assets/cards/showcase/M08/poster.png"
+    },
+    "M09": {
+      "video": "res://assets/cards/showcase/M09/clip.ogv",
+      "poster": "res://assets/cards/showcase/M09/poster.png"
+    },
+    "M10": {
+      "video": "res://assets/cards/showcase/M10/clip.ogv",
+      "poster": "res://assets/cards/showcase/M10/poster.png"
+    },
+    "M11": {
+      "video": "res://assets/cards/showcase/M11/clip.ogv",
+      "poster": "res://assets/cards/showcase/M11/poster.png"
+    },
+    "U01": {
+      "video": "res://assets/cards/showcase/U01/clip.ogv",
+      "poster": "res://assets/cards/showcase/U01/poster.png"
+    },
+    "U02": {
+      "video": "res://assets/cards/showcase/U02/clip.ogv",
+      "poster": "res://assets/cards/showcase/U02/poster.png"
+    },
+    "U03": {
+      "video": "res://assets/cards/showcase/U03/clip.ogv",
+      "poster": "res://assets/cards/showcase/U03/poster.png"
+    },
+    "U04": {
+      "video": "res://assets/cards/showcase/U04/clip.ogv",
+      "poster": "res://assets/cards/showcase/U04/poster.png"
+    },
+    "U05": {
+      "video": "res://assets/cards/showcase/U05/clip.ogv",
+      "poster": "res://assets/cards/showcase/U05/poster.png"
+    },
+    "U06": {
+      "video": "res://assets/cards/showcase/U06/clip.ogv",
+      "poster": "res://assets/cards/showcase/U06/poster.png"
+    },
+    "U07": {
+      "video": "res://assets/cards/showcase/U07/clip.ogv",
+      "poster": "res://assets/cards/showcase/U07/poster.png"
+    },
+    "U08": {
+      "video": "res://assets/cards/showcase/U08/clip.ogv",
+      "poster": "res://assets/cards/showcase/U08/poster.png"
+    },
+    "U09": {
+      "video": "res://assets/cards/showcase/U09/clip.ogv",
+      "poster": "res://assets/cards/showcase/U09/poster.png"
+    },
+    "U10": {
+      "video": "res://assets/cards/showcase/U10/clip.ogv",
+      "poster": "res://assets/cards/showcase/U10/poster.png"
+    },
+    "U11": {
+      "video": "res://assets/cards/showcase/U11/clip.ogv",
+      "poster": "res://assets/cards/showcase/U11/poster.png"
+    },
+    "U12": {
+      "video": "res://assets/cards/showcase/U12/clip.ogv",
+      "poster": "res://assets/cards/showcase/U12/poster.png"
+    },
+    "U13": {
+      "video": "res://assets/cards/showcase/U13/clip.ogv",
+      "poster": "res://assets/cards/showcase/U13/poster.png"
+    }
+  }
+}

@@ -34,6 +34,8 @@ func _ready() -> void:
 	kit.set("combat_enabled", false)
 	player.add_child(kit)
 	_restore_player_state()
+	player.max_health = 100.0
+	player.heal_full()
 	# Both the standalone arena and LDtk gates put the feet at the platform centre.
 	var entrance: Node2D = get_node("EntranceWarp") as Node2D
 	entrance.z_index = $ThronePath.z_index + 1
@@ -145,8 +147,6 @@ func _depart(destination: String) -> void:
 	var transition: CanvasLayer = get_node("WarpTransition") as CanvasLayer
 	transition.call("play", false, player)
 	await transition.finished
-	if destination == JUMPER.WORLD_SCENE:
-		player.heal_full()
 	get_node("/root/SceneJumper").call("travel_to_scene", self, destination, player)
 
 

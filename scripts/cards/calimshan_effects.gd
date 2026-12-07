@@ -1,4 +1,5 @@
 extends Node2D
+const GAME_SFX: Script = preload("res://scripts/audio/game_sfx.gd")
 ## Scene-owned effects and hazards for Elementais de Calimshan.
 
 const VISUAL: Script = preload("res://scripts/cards/calimshan_visual.gd")
@@ -129,6 +130,7 @@ func _try_lightning(runtime: CardCombatRuntime) -> void:
 	_lightning_variant = 1 - _lightning_variant
 	var bolt: AnimatedSprite2D = VISUAL.play_sprite(self, clip, at, Vector2(1.25, 1.2), Vector2(0, -28))
 	bolt.speed_scale = 0.8
+	GAME_SFX.play(self, GAME_SFX.ELECTRIC, -23.0, &"WeaponSFX", 220)
 	runtime.cooldowns[&"I06"] = attack.infusion_cooldown
 	var state: Condition = _condition(target)
 	state.charge_left = LIGHTNING_STUN
@@ -185,6 +187,7 @@ func _tick_ice(delta: float) -> void:
 	var at: Vector2 = _ice_ground - Vector2(0, _ice_height)
 	var spikes: AnimatedSprite2D = VISUAL.play_sprite(self, &"spikes", at, Vector2(1.48, 1.28), Vector2(0, -14))
 	spikes.frame = 2
+	GAME_SFX.play(self, GAME_SFX.CRYSTAL, -23.0, &"WeaponSFX", 220)
 	spikes.speed_scale = 0.85
 	for enemy: Node2D in _enemies_query.call():
 		if not _targetable(enemy):
@@ -393,6 +396,7 @@ func activate_rune() -> bool:
 	_runes.append(VISUAL.place_rune(self, point - Vector2(0, _height(point)), _runes.size()))
 	if _runes.size() == 2:
 		_draw_rune_path()
+		GAME_SFX.play(self, GAME_SFX.ELECTRIC, -23.0, &"WeaponSFX", 220)
 	return true
 
 

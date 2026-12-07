@@ -4,6 +4,7 @@ const BOOK: Texture2D = preload("res://assets/UI/collection.png")
 const CLOSE_ICON: Texture2D = preload("res://assets/UI/x.png")
 const FONT: Font = preload("res://assets/font/PixelifySans-Regular.ttf")
 const CATALOG: Script = preload("res://scripts/cards/card_effect_catalog.gd")
+const SHOWCASE: Script = preload("res://scripts/cards/card_showcase.gd")
 const WRITING: Script = preload("res://scripts/cards/card_collection_text.gd")
 const ART_SCALE: float = 4.0
 const BOOK_BOUNDS: Rect2 = Rect2(19, 13, 266, 152)
@@ -19,13 +20,14 @@ var _card: CardFace
 var _card_view: SubViewport
 var _card_finish: ShaderMaterial
 var _title: Label
+var _copies: Label
 var _aspect: Label
 var _writing: Label
 var _counter: Label
 var _previous: Button
 var _next: Button
 var _close_button: TextureButton
-var _video: VideoStreamPlayer
+var _showcase: SHOWCASE
 var _was_paused: bool
 var _mouse_mode: Input.MouseMode
 var _cursor: CanvasLayer
@@ -51,7 +53,10 @@ func _ready() -> void:
 			return a.get_kind() < b.get_kind()
 		return String(CATALOG.alias(a)) < String(CATALOG.alias(b)))
 	_build()
+	_showcase = SHOWCASE.new()
+	add_child(_showcase)
 	_show_page()
+	get_node("/root/BoosterRewards").connect("progress_changed", _refresh_ownership)
 	_fit()
 	get_viewport().size_changed.connect(_fit)
 
@@ -75,15 +80,19 @@ func _input(event: InputEvent) -> void:
 	match key.physical_keycode if key.physical_keycode != 0 else key.keycode:
 		KEY_TAB:
 			queue_free()
-		KEY_BACKSPACE:
-			if _video != null and _video.visible:
+		KEY_BACKSPACE, KEY_ESCAPE:
+			if _showcase.is_open():
 				_stop_video()
-			else:
+			elif key.physical_keycode == KEY_BACKSPACE or key.keycode == KEY_BACKSPACE:
 				queue_free()
+			else:
+				return
 		KEY_LEFT:
-			_turn(-1)
+			if not _showcase.is_open():
+				_turn(-1)
 		KEY_RIGHT:
-			_turn(1)
+			if not _showcase.is_open():
+				_turn(1)
 		_:
 			return
 	get_viewport().set_input_as_handled()
@@ -139,6 +148,9 @@ func _build() -> void:
 	_stage.add_child(card_display)
 
 	_title = _label(Rect2(59, 23, 59, 12), HORIZONTAL_ALIGNMENT_CENTER)
+	_copies = _label(Rect2(59, 35, 59, 7), HORIZONTAL_ALIGNMENT_CENTER)
+	_copies.name = "CollectionCopies"
+	_copies.add_theme_font_size_override("font_size", 22)
 	_aspect = _label(Rect2(192, 27, 49, 11), HORIZONTAL_ALIGNMENT_CENTER)
 	_writing = _label(Rect2(177, 47, 82, 69), HORIZONTAL_ALIGNMENT_LEFT)
 	_writing.vertical_alignment = VERTICAL_ALIGNMENT_TOP
@@ -200,10 +212,6 @@ func _fit() -> void:
 	_stage.scale = Vector2.ONE * factor
 	_stage.position = (view - size * factor) * 0.5 - BOOK_BOUNDS.position * ART_SCALE * factor
 	_position_close_button()
-	if is_instance_valid(_video):
-		var video_scale: float = minf(view.x * 0.82 / 16.0, view.y * 0.82 / 9.0)
-		_video.size = Vector2(16.0, 9.0) * video_scale
-		_video.position = (view - _video.size) * 0.5
 
 
 func _position_close_button() -> void:
@@ -218,9 +226,8 @@ func _show_page() -> void:
 	var card: CardDefinition = _cards[_index]
 	var code: StringName = CATALOG.alias(card)
 	_card.configure(card)
-	_card_view.render_target_update_mode = SubViewport.UPDATE_ONCE
-	var rewards: Node = get_node("/root/BoosterRewards")
-	_card_finish.set_shader_parameter("owned", bool(rewards.call("owns", card)))
+	_card_view.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE if card.rarity >= CardDefinition.Rarity.RARE else SubViewport.UPDATE_ONCE
+	_refresh_ownership()
 	_title.text = card.display_name
 	var title_size: int = 31
 	while FONT.get_string_size(_title.text, HORIZONTAL_ALIGNMENT_LEFT, -1, title_size).x > _title.size.x - 4.0:
@@ -239,36 +246,28 @@ func _show_page() -> void:
 	_next.disabled = _index == _cards.size() - 1
 
 
+func _refresh_ownership() -> void:
+	var rewards: Node = get_node("/root/BoosterRewards")
+	var count: int = rewards.call("card_count", _cards[_index])
+	_card_finish.set_shader_parameter("owned", count > 0)
+	_copies.text = "×%d na coleção" % count
+	_copies.add_theme_color_override("font_color", Color("#696070") if count == 0 else Color("#33243e"))
+
+
 func _turn(step: int) -> void:
 	var target_index: int = clampi(_index + step, 0, _cards.size() - 1)
 	if target_index == _index:
 		return
 	_stop_video()
 	_index = target_index
+	const SFX: Script = preload("res://scripts/audio/game_sfx.gd")
+	SFX.play(self, SFX.CARD, -24.0, &"Master", 120)
 	_show_page()
 
 
 func _play_showcase() -> void:
-	var code: StringName = CATALOG.alias(_cards[_index])
-	var path: String = "res://assets/cards/showcase/%s/clip.ogv" % code
-	if not ResourceLoader.exists(path, "VideoStream"):
-		return
-	var stream: VideoStream = load(path) as VideoStream
-	if stream == null:
-		return
-	if _video == null:
-		_video = VideoStreamPlayer.new()
-		_video.expand = true
-		_video.mouse_filter = Control.MOUSE_FILTER_STOP
-		_video.finished.connect(_stop_video)
-		add_child(_video)
-	_video.stream = stream
-	_video.show()
-	_fit()
-	_video.play()
+	_showcase.open_center(_cards[_index])
 
 
 func _stop_video() -> void:
-	if _video != null:
-		_video.stop()
-		_video.hide()
+	_showcase.clear()

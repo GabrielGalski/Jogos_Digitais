@@ -10,16 +10,14 @@ var region: Dictionary = {}
 var _player: Player = null
 var _polygon: CollisionPolygon2D = null
 var _polygons: Array[CollisionPolygon2D] = []
-var _height_query: Callable = Callable()
 var _visual: Node2D
 var _last_valid: Vector2 = Vector2.ZERO
 
 
-func configure(center: Vector2, arena_radius: float, player: Player, height_query: Callable, allowed_cells: Dictionary = {}, clear_point: Callable = Callable()) -> void:
+func configure(center: Vector2, arena_radius: float, player: Player, height_query: Callable, allowed_cells: Dictionary = {}) -> void:
 	position = center
 	radius = maxf(arena_radius, 64.0)
 	_player = player
-	_height_query = height_query
 	_player.collision_mask |= PLAYER_BARRIER_LAYER
 	collision_layer = PLAYER_BARRIER_LAYER
 	collision_mask = 0
@@ -50,41 +48,20 @@ func configure(center: Vector2, arena_radius: float, player: Player, height_quer
 		perimeter.disabled = true
 		add_child(perimeter)
 		_polygons.append(perimeter)
-		for index: int in range(contour.size()):
-			_add_edge_art(contour[index], contour[(index + 1) % contour.size()], terrain, clear_point)
+	_build_ring(height_query)
 	if not _polygons.is_empty(): _polygon = _polygons[0]
 	set_active(false)
 
 
-func _add_edge_art(start: Vector2, end: Vector2, terrain: Dictionary, clear_point: Callable) -> void:
-	var direction: Vector2 = (end - start).normalized()
-	var inward: Vector2 = Vector2(-direction.y, direction.x)
-	var grid: int = int(region.raster_size)
-	var terrain_grid: float = float(region.cell_size)
-	var run: int = -1
-	var run_height: float = 0.0
-	var length: int = roundi(start.distance_to(end))
-	for offset: int in range(0, length + 1, grid):
-		var clear: bool = offset < length
-		var height: float = 0.0
-		if clear:
-			var midpoint: Vector2 = start + direction * (offset + grid * 0.5)
-			var outside: Vector2 = midpoint - inward * 0.5
-			# Natural borders already close the chamber here. Keep the new
-			# shutter on playable terrain, inside the collision contour.
-			clear = terrain.has(Vector2i((outside / terrain_grid).floor()))
-			if clear and clear_point.is_valid():
-				clear = bool(clear_point.call(get_parent().to_global(outside))) \
-					and bool(clear_point.call(get_parent().to_global(midpoint + inward * 2.0)))
-			if clear and _height_query.is_valid():
-				height = roundf(float(_height_query.call(get_parent().to_global(midpoint))))
-		if run >= 0 and (not clear or height != run_height):
-			var origin: Vector2 = start - position - Vector2(0, run_height)
-			_visual.call("add_strip", origin + direction * run, origin + direction * offset, inward * minf(grid, 4))
-			run = -1
-		if clear and run < 0:
-			run = offset
-			run_height = height
+func _build_ring(height_query: Callable) -> void:
+	# Project the authored radius on the pedestal plane. Terrain still clips player movement.
+	_visual.position.y = -roundf(float(height_query.call(global_position))) if height_query.is_valid() else 0.0
+	var segments: int = maxi(32, ceili(TAU * radius / 14.0))
+	var inner: float = radius - 4.0
+	for index: int in range(segments):
+		var from: Vector2 = Vector2.from_angle(TAU * index / segments)
+		var to: Vector2 = Vector2.from_angle(TAU * ((index + 1) % segments) / segments)
+		_visual.call("add_quad", from * radius, to * radius, to * inner, from * inner)
 
 
 func set_active(value: bool) -> void:

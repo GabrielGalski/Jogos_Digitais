@@ -9,6 +9,7 @@ const ELEMENTAL: String = "res://scenes/bosses/elemental_golem_arena.tscn"
 const VAMPIRE: String = "res://scenes/bosses/vampire_arena.tscn"
 const DIRECTORY: String = "user://saves"
 const VERSION: int = 1
+const RUN_DIFFICULTY: Script = preload("res://scripts/game/run_difficulty.gd")
 const CATALOG: Script = preload("res://scripts/cards/card_effect_catalog.gd")
 
 var _slot: int = 0
@@ -43,6 +44,7 @@ func _read(path: String) -> Dictionary:
 			or data.get("scene", "") not in [FIRST_SCENE, WORLD, ASTERION, ELEMENTAL, VAMPIRE]
 			or not data.get("rewards") is Dictionary):
 		return {}
+	data["difficulty"] = RUN_DIFFICULTY.normalize(data.get("difficulty"))
 	return data
 
 
@@ -63,7 +65,7 @@ func list_slots() -> Dictionary:
 	return slots
 
 
-func create_slot(slot: int, title: String) -> String:
+func validate_slot_name(slot: int, title: String) -> String:
 	if _slot != 0:
 		return "Volte à tela inicial para criar outro save."
 	var name_in_menu: String = title.strip_edges()
@@ -74,8 +76,16 @@ func create_slot(slot: int, title: String) -> String:
 	for existing: String in list_slots().values():
 		if existing.nocasecmp_to(name_in_menu) == 0:
 			return "Já existe um save com esse nome."
+	return ""
+
+
+func create_slot(slot: int, title: String, difficulty: String = RUN_DIFFICULTY.NORMAL) -> String:
+	var problem: String = validate_slot_name(slot, title)
+	if not problem.is_empty():
+		return problem
 	_rewards.call("start_new_run")
-	var data: Dictionary = {"version": VERSION, "name": name_in_menu, "scene": FIRST_SCENE,
+	var data: Dictionary = {"version": VERSION, "name": title.strip_edges(), "scene": FIRST_SCENE,
+		"difficulty": RUN_DIFFICULTY.normalize(difficulty),
 		"warp": "", "rewards": _rewards.call("export_run")}
 	return "" if _write(slot, data) == OK else "Não foi possível criar o save."
 
@@ -101,7 +111,8 @@ func enter_slot(slot: int, data: Dictionary, scene: Node) -> Error:
 	if "entry_player_state" in scene:
 		scene.set("entry_player_state", _entry_state(data.get("player", {})))
 	_slot = slot
-	_run = data
+	_run = data.duplicate(true)
+	_run["difficulty"] = RUN_DIFFICULTY.normalize(data.get("difficulty"))
 	_scene_id = 0
 	var tree: SceneTree = get_tree()
 	var error: Error = tree.change_scene_to_node(scene)
@@ -159,6 +170,14 @@ func leave_run() -> void:
 
 func is_active() -> bool:
 	return _slot > 0
+
+
+func active_save_name() -> String:
+	return str(_run.get("name", "")) if is_active() else ""
+
+
+func active_difficulty() -> String:
+	return RUN_DIFFICULTY.normalize(_run.get("difficulty")) if is_active() else RUN_DIFFICULTY.NORMAL
 
 
 func _queue_write() -> void:

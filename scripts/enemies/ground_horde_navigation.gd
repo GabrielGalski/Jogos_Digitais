@@ -9,6 +9,7 @@ const STEPS: Array[Vector2i] = [
 var cells: Dictionary[Vector2i, bool] = {}
 var distances: Dictionary[Vector2i, int] = {}
 var density: Dictionary[Vector2i, int] = {}
+var _waypoints: Dictionary[Vector2i, Vector2] = {}
 var owner: Node2D
 var floor_query: Callable
 var shape: CircleShape2D = CircleShape2D.new()
@@ -21,6 +22,7 @@ var _flow_goal: Vector2i
 var _flow_distances: Dictionary[Vector2i, int] = {}
 var _flow_queue: Array[Vector2i] = []
 var _flow_index: int = 0
+var _floor_offsets: PackedVector2Array = PackedVector2Array()
 var flow_building: bool:
 	get:
 		return not _flow_queue.is_empty()
@@ -32,12 +34,16 @@ func configure(bounds: Rect2, encounter: Node2D, floor_test: Callable) -> void:
 	shape.radius = RADIUS
 	query.shape = shape
 	query.collision_mask = 1
+	_floor_offsets.clear()
+	for step: Vector2i in STEPS:
+		_floor_offsets.append(owner.global_transform.basis_xform(Vector2(step).normalized() * RADIUS))
 	var first: Vector2i = cell(bounds.position)
 	_sample_rect = Rect2i(first, cell(bounds.end) - first + Vector2i.ONE)
 	_sample_index = 0
 	sampling_done = false
 	cells.clear()
 	distances.clear()
+	_waypoints.clear()
 	_flow_queue.clear()
 
 
@@ -69,10 +75,11 @@ func center(coord: Vector2i) -> Vector2:
 
 
 func has_floor(point: Vector2) -> bool:
-	if not bool(floor_query.call(owner.to_global(point))):
+	var world_point: Vector2 = owner.to_global(point)
+	if not bool(floor_query.call(world_point)):
 		return false
-	for step: Vector2i in STEPS:
-		if not bool(floor_query.call(owner.to_global(point + Vector2(step).normalized() * RADIUS))):
+	for offset: Vector2 in _floor_offsets:
+		if not bool(floor_query.call(world_point + offset)):
 			return false
 	return true
 
@@ -102,6 +109,7 @@ func update_target(target: Vector2, deadline_usec: int = 0) -> void:
 	# Keep steering against the last complete field until the replacement is ready.
 	goal = _flow_goal
 	distances = _flow_distances
+	_waypoints.clear()
 	_flow_queue.clear()
 
 
@@ -149,10 +157,13 @@ func update_crowd(actors: Array[Node2D]) -> void:
 	for actor: Node2D in actors:
 		var coord: Vector2i = cell(actor.position)
 		density[coord] = density.get(coord, 0) + 1
+	_waypoints.clear()
 
 
 func waypoint(origin: Vector2, _target: Vector2) -> Vector2:
 	var coord: Vector2i = cell(origin)
+	if _waypoints.has(coord):
+		return _waypoints[coord]
 	var best: float = float(distances.get(coord, 1000000))
 	var result: Vector2 = center(coord)
 	for step: Vector2i in STEPS:
@@ -163,6 +174,7 @@ func waypoint(origin: Vector2, _target: Vector2) -> Vector2:
 		if score < best:
 			best = score
 			result = center(next)
+	_waypoints[coord] = result
 	return result
 
 

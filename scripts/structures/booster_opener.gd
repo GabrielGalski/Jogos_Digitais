@@ -5,6 +5,7 @@ signal interacted
 signal opened
 
 const LIGHT_TEXTURE: Texture2D = preload("res://resources/visual/booster_opener_light.tres")
+const CARD_LIGHT: Shader = preload("res://shaders/booster_reward_card.gdshader")
 const ENGRAVING_RECT: Rect2i = Rect2i(41, 26, 31, 42)
 const ENGRAVING_COLOR: Color = Color("#52192d")
 const REWARD_NEON: Color = Color("#ffd45d")
@@ -36,6 +37,7 @@ var _horde_active: bool = false
 var _body_bounds: Rect2
 var _reward_effect_scale: float = 1.0
 var _on_platform: bool = false
+var _sort_with_world: bool = false
 var minimum_render_depth: int = RenderingServer.CANVAS_ITEM_Z_MIN
 var _awaiting_clearance: bool = false
 var _core_light: PointLight2D = null
@@ -54,6 +56,10 @@ var _rim_light: PointLight2D = null
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_map_aperture()
+	var reward_material: ShaderMaterial = ShaderMaterial.new()
+	reward_material.shader = CARD_LIGHT
+	reward_material.set_shader_parameter(&"gold", REWARD_NEON)
+	_card.material = reward_material
 	_build_local_lighting()
 	_action.call("configure", aperture_center + REWARD_PROMPT_OFFSET)
 	if not player_path.is_empty():
@@ -128,6 +134,19 @@ func defer_platform_collision() -> void:
 	_awaiting_clearance = true
 	_collider.disabled = true
 
+
+func configure_horde_footprint() -> void:
+	_sort_with_world = true
+	z_as_relative = true
+	z_index = 0
+	var body: StaticBody2D = _collider.get_parent() as StaticBody2D
+	body.collision_layer |= 1 << 10
+	var footprint: RectangleShape2D = RectangleShape2D.new()
+	footprint.size = _body_bounds.size * Vector2(0.92, 0.37)
+	_collider.shape = footprint
+	# The authored marker anchors the ground footprint independently of the artwork height.
+	_collider.position = body.to_local(get_parent().global_position)
+
 func _physics_process(_delta: float) -> void:
 	_update_platform_collision_and_depth()
 	var available: bool = interaction_enabled and is_instance_valid(_player) and not _player.dead and not _player.intro_locked
@@ -145,8 +164,9 @@ func _update_platform_collision_and_depth() -> void:
 	if not _on_platform or not is_instance_valid(_player):
 		return
 	# Match the actor's depth even though the supporting platform is a floor layer.
-	var depth: int = _player.z_index + (1 if _player.global_position.y < _collider.global_position.y else -1)
-	z_index = maxi(depth, minimum_render_depth)
+	if not _sort_with_world:
+		var depth: int = _player.z_index + (1 if _player.global_position.y < _collider.global_position.y else -1)
+		z_index = maxi(depth, minimum_render_depth)
 	if not _awaiting_clearance:
 		return
 	var rectangle: RectangleShape2D = _collider.shape as RectangleShape2D
@@ -236,6 +256,8 @@ func _apply_visuals() -> void:
 	var glow_tint: Color = ENGRAVING_COLOR if _horde_active else REWARD_NEON
 	if _horde_active:
 		engraving_energy = 0.80 + 0.19 * sin(tick * 3.4)
+	else:
+		engraving_energy *= 0.92 + 0.08 * sin(tick * 3.4)
 	var aperture_material: ShaderMaterial = _aperture.material as ShaderMaterial
 	aperture_material.set_shader_parameter("energy", engraving_energy)
 	aperture_material.set_shader_parameter("glow_tint", glow_tint)
@@ -254,6 +276,10 @@ func _apply_visuals() -> void:
 	_card.scale = Vector2.ONE * lerpf(0.5, 1.25, reveal) * _reward_effect_scale
 	_card.modulate.a = reveal
 	_card.visible = reveal > 0.01
+	if _card.visible:
+		var card_material: ShaderMaterial = _card.material as ShaderMaterial
+		card_material.set_shader_parameter(&"energy", engraving_energy)
+		card_material.set_shader_parameter(&"pulse", _interaction_pulse)
 
 
 func _map_aperture() -> void:

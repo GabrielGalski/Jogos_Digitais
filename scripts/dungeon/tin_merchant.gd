@@ -170,6 +170,7 @@ func _start_box(sequence: DialogueSequence, first: bool) -> void:
 	_dialogue.dialogue_event_requested.connect(_on_dialogue_event)
 	_dialogue.dialogue_finished.connect(_on_dialogue_finished)
 	add_child(_dialogue)
+	_dialogue.body_text.add_theme_constant_override("line_separation", 3)
 	_dialogue.voice_player.volume_db = -4.0
 	_opening_left = 0.33 if first else 0.18
 	_sprite.play(&"talk")

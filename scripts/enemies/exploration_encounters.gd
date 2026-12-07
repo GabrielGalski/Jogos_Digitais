@@ -1,6 +1,7 @@
 extends Node2D
 ## Local flow field around Nox, fed by the same floor and obstacle queries as the altar hordes.
 
+const RUN_DIFFICULTY: Script = preload("res://scripts/game/run_difficulty.gd")
 const NAV: Script = preload("res://scripts/enemies/ground_horde_navigation.gd")
 const ENEMY: Script = preload("res://scripts/enemies/exploration_enemy.gd")
 const SFX: Script = preload("res://scripts/audio/horde_audio.gd")
@@ -259,8 +260,8 @@ func _spawn(key: String, point: Vector2) -> void:
 	actor.sheet = SHEETS[key]
 	actor.projectile = PROJECTILES.get(key)
 	actor.tint = data[0]
-	actor.resistance = data[1]
-	actor.max_resistance = data[1]
+	actor.max_resistance = RUN_DIFFICULTY.enemy_health(float(data[1]))
+	actor.resistance = actor.max_resistance
 	actor.movement_speed = data[2]
 	actor.hit_column = data[3]
 	actor.death_column = data[4]

@@ -26,6 +26,7 @@ var _table_available: bool = false
 func configure(description: Dictionary) -> void:
 	data = description
 	_configure_opener(OPENER, data["position"], float(data.get("TerrainHeight", 0.0)))
+	_opener.call("configure_horde_footprint")
 	_opener.set("show_reward_from_distance", true)
 	_idle_marker = _opener.get_node("Visuals/ExclamationMarker") as Node2D
 	_warning = MARKER.new() as Node2D

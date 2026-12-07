@@ -5,6 +5,87 @@ const WALL_RICOCHET_SPEED: float = 1.75
 const SCENERY_LAYER: int = 1 << 6
 const SCENERY_GROUP: StringName = &"projectile_scenery"
 const MOVEMENT_ONLY: StringName = &"projectile_movement_only"
+const CONTACT_GRID: StringName = &"projectile_contact_grid"
+const CELL: float = 48.0
+
+
+class ContactGrid:
+	var frame: int = -1
+	var count: int = -1
+	var broad_extent: float = 0.0
+	var radius_scale: float = 1.0
+	var buckets: Dictionary[Vector2i, Array] = {}
+	var other_capsules: Array[Node2D] = []
+	var non_capsule_bodies: Array[CollisionObject2D] = []
+	var capsule_rids: Array[RID] = []
+	var order: Dictionary[int, int] = {}
+	var capsules: Array[Node2D] = []
+
+	func refresh(tree: SceneTree) -> void:
+		var tick: int = Engine.get_physics_frames()
+		var population: int = tree.get_node_count_in_group(&"enemy_bodies")
+		if frame == tick and count == population:
+			return
+		frame = tick
+		count = population
+		broad_extent = 0.0
+		radius_scale = 1.0
+		buckets.clear()
+		other_capsules.clear()
+		non_capsule_bodies.clear()
+		capsule_rids.clear()
+		order.clear()
+		capsules.clear()
+		for node: Node in tree.get_nodes_in_group(&"enemy_bodies"):
+			var body: CollisionObject2D = node as CollisionObject2D
+			if not node.has_method("get_projectile_hurt_capsule"):
+				if body != null:
+					non_capsule_bodies.append(body)
+				continue
+			if body != null:
+				capsule_rids.append(body.get_rid())
+			var enemy: Node2D = node as Node2D
+			if enemy == null:
+				continue
+			order[enemy.get_instance_id()] = capsules.size()
+			capsules.append(enemy)
+			if not enemy.is_in_group(&"open_world_horde_enemies"):
+				other_capsules.append(enemy)
+				continue
+			var capsule: Dictionary = enemy.call("get_projectile_hurt_capsule") as Dictionary
+			var center: Vector2 = enemy.to_global(capsule.get("center", Vector2.ZERO) as Vector2)
+			var radius: float = maxf(float(capsule.get("radius", 0.0)), 0.0)
+			var half_height: float = maxf(float(capsule.get("height", radius * 2.0)) * 0.5, radius)
+			var scale: Vector2 = enemy.global_scale.abs()
+			var maximum_scale: float = maxf(scale.x, scale.y)
+			broad_extent = maxf(broad_extent, half_height * maximum_scale)
+			radius_scale = maxf(radius_scale, maximum_scale / maxf(minf(scale.x, scale.y), 0.001))
+			var cell: Vector2i = Vector2i((center / CELL).floor())
+			if not buckets.has(cell):
+				buckets[cell] = []
+			buckets[cell].append(enemy)
+
+	func query(origin: Vector2, endpoint: Vector2, projectile_radius: float) -> Array[Node2D]:
+		if buckets.is_empty():
+			return capsules
+		var bounds: Rect2 = Rect2(origin, Vector2.ZERO).expand(endpoint).grow(broad_extent + projectile_radius * radius_scale)
+		var first: Vector2i = Vector2i((bounds.position / CELL).floor())
+		var last: Vector2i = Vector2i((bounds.end / CELL).floor())
+		if (last.x - first.x + 1) * (last.y - first.y + 1) >= buckets.size() + 8:
+			return capsules
+		var result: Array[Node2D] = other_capsules.duplicate()
+		for y: int in range(first.y, last.y + 1):
+			for x: int in range(first.x, last.x + 1):
+				var cell: Vector2i = Vector2i(x, y)
+				if buckets.has(cell):
+					result.append_array(buckets[cell])
+		result.sort_custom(func(a: Node2D, b: Node2D) -> bool: return int(order[a.get_instance_id()]) < int(order[b.get_instance_id()]))
+		return result
+
+
+static func invalidate_horde_positions(tree: SceneTree) -> void:
+	if tree.has_meta(CONTACT_GRID):
+		(tree.get_meta(CONTACT_GRID) as ContactGrid).frame = -1
 
 
 static func wall_reflection(contact: Dictionary, incoming: Vector2) -> Vector2:
@@ -24,8 +105,9 @@ static func contact_reflection(contact: Dictionary, incoming: Vector2) -> Vector
 
 static func terrain_ray(tree: SceneTree, space: PhysicsDirectSpaceState2D, origin: Vector2,
 		endpoint: Vector2, mask: int, exclusions: Array[RID] = [], visual_offset: Vector2 = Vector2.ZERO) -> Dictionary:
-	var excluded: Array[RID] = exclusions.duplicate()
-	if (mask & 1) != 0:
+	var excluded: Array[RID] = exclusions
+	if (mask & 1) != 0 and tree.has_group(MOVEMENT_ONLY):
+		excluded = exclusions.duplicate()
 		for body: StaticBody2D in tree.get_nodes_in_group(MOVEMENT_ONLY):
 			excluded.append(body.get_rid())
 	var query: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(origin, endpoint, mask, excluded)
@@ -55,14 +137,19 @@ static func damage_center(enemy: Node2D) -> Vector2:
 static func sweep(tree: SceneTree, space: PhysicsDirectSpaceState2D, origin: Vector2,
 		endpoint: Vector2, mask: int, projectile_radius: float, exclusions: Array[RID] = [],
 		passed_enemies: Dictionary[int, bool] = {}) -> Dictionary:
-	var candidates: Array[Node] = tree.get_nodes_in_group(&"enemy_bodies")
-	var physical_exclusions: Array[RID] = exclusions.duplicate()
+	var grid: ContactGrid
+	var physical_exclusions: Array[RID] = exclusions
 	if (mask & 4) != 0:
+		if not tree.has_meta(CONTACT_GRID):
+			tree.set_meta(CONTACT_GRID, ContactGrid.new())
+		grid = tree.get_meta(CONTACT_GRID) as ContactGrid
+		grid.refresh(tree)
+		physical_exclusions = exclusions.duplicate()
+		physical_exclusions.append_array(grid.capsule_rids)
 		# A movement body at ground level must not replace a projected damage capsule.
-		for candidate: Node in candidates:
-			if candidate is CollisionObject2D and (candidate.has_method("get_projectile_hurt_capsule")
-					or candidate.is_in_group(&"controlled_monsters") or passed_enemies.has(candidate.get_instance_id())):
-				physical_exclusions.append((candidate as CollisionObject2D).get_rid())
+		for candidate: CollisionObject2D in grid.non_capsule_bodies:
+			if is_instance_valid(candidate) and (candidate.is_in_group(&"controlled_monsters") or passed_enemies.has(candidate.get_instance_id())):
+				physical_exclusions.append(candidate.get_rid())
 	var nearest: Dictionary = terrain_ray(tree, space, origin, endpoint, mask, physical_exclusions)
 	var travel: float = origin.distance_to(endpoint)
 	var fraction: float = origin.distance_to(nearest.get("position", endpoint) as Vector2) / maxf(travel, 0.001) if not nearest.is_empty() else 1.0001
@@ -70,11 +157,10 @@ static func sweep(tree: SceneTree, space: PhysicsDirectSpaceState2D, origin: Vec
 	if not barrier.is_empty() and float(barrier.fraction) <= fraction:
 		fraction = float(barrier.fraction)
 		nearest = barrier
-	if (mask & 4) == 0:
+	if grid == null:
 		return nearest
-	for candidate: Node in candidates:
-		var enemy: Node2D = candidate as Node2D
-		if enemy == null or enemy.is_queued_for_deletion() or not enemy.has_method("get_projectile_hurt_capsule"):
+	for enemy: Node2D in grid.query(origin, endpoint, projectile_radius):
+		if not is_instance_valid(enemy) or enemy.is_queued_for_deletion():
 			continue
 		if passed_enemies.has(enemy.get_instance_id()) or enemy.is_in_group(&"controlled_monsters"):
 			continue
@@ -105,6 +191,8 @@ static func sweep(tree: SceneTree, space: PhysicsDirectSpaceState2D, origin: Vec
 
 static func sound_field_hit(tree: SceneTree, origin: Vector2, endpoint: Vector2, projectile_radius: float) -> Dictionary:
 	var nearest: Dictionary = {}
+	if not tree.has_group(&"sound_fields"):
+		return nearest
 	var fraction: float = 1.0001
 	for field: Node2D in tree.get_nodes_in_group(&"sound_fields"):
 		var radius: float = float(field.call("sound_field_radius")) + projectile_radius

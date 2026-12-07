@@ -7,6 +7,7 @@ const VIEWER: PackedScene = preload("res://scenes/cards/booster_viewer.tscn")
 const BACKGROUND: Shader = preload("res://shaders/pack_opening_background.gdshader")
 const POINTER: Script = preload("res://scripts/pack_opening/pack_opening_pointer.gd")
 const THEME: Theme = preload("res://resources/visual/pack_opening_theme.tres")
+const SHOWCASE: Script = preload("res://scripts/cards/card_showcase.gd")
 const BOARD_SIZE: Vector2 = Vector2(480, 270)
 const CARD_WIDTH: float = 66.0 * 0.95
 const CARD_HEIGHT: float = CARD_WIDTH * 364.0 / 208.0
@@ -21,7 +22,7 @@ const SLOTS: Array[Vector2] = [
 const PREVIOUS_CENTER_SLOTS: Array[Vector2] = [
 	Vector2(161, 111), Vector2(319, 145), Vector2(82, 135), Vector2(398, 115),
 ]
-const CLOSE_POS: Vector2 = Vector2(461, 13)
+const CLOSE_POS: Vector2 = Vector2(BOARD_SIZE.x, 0) + Vector2(-BoosterViewer.CLOSE_INSET.x, BoosterViewer.CLOSE_INSET.y)
 
 var _rewards: Node
 var _start_horde: Callable
@@ -49,6 +50,7 @@ var _previous_mouse: Input.MouseMode
 var _game_cursor: CanvasLayer
 var _cursor_was_visible: bool
 var _closing: bool = false
+var _showcase: SHOWCASE
 
 
 func configure(rewards: Node, start_horde: Callable, opening_lesson: bool = false) -> void:
@@ -83,6 +85,8 @@ func _ready() -> void:
 	_surface.add_child(background)
 	_board = Node2D.new()
 	_surface.add_child(_board)
+	_showcase = SHOWCASE.new()
+	_surface.add_child(_showcase)
 	_pieces = Node2D.new()
 	_board.add_child(_pieces)
 	_hover_outline = Line2D.new()
@@ -93,11 +97,12 @@ func _ready() -> void:
 	_hover_outline.hide()
 	_pieces.add_child(_hover_outline)
 	_page_label = _label(Vector2(201, 248))
-	_label(CLOSE_POS - Vector2(5, 8)).text = "×"
+	_board.add_child(BoosterViewer.make_close_label(CLOSE_POS))
 	_pointer = POINTER.new() as Node2D
 	_pointer.z_index = 4096
 	_board.add_child(_pointer)
 	_load_packs()
+	_rewards.connect("progress_changed", _refresh_copy_totals)
 	if _start_horde.is_valid():
 		_show_choice()
 	if _show_opening_lesson:
@@ -106,6 +111,26 @@ func _ready() -> void:
 	_layout()
 	_pointer.position = _point(get_viewport().get_mouse_position())
 	_refresh()
+
+
+func _process(delta: float) -> void:
+	if _closing or _choice != null or is_instance_valid(_opening_lesson) or is_instance_valid(_viewer) or not _pressed.is_empty():
+		_showcase.clear()
+		return
+	var pointer: Vector2 = _showcase.pointer_position()
+	if is_instance_valid(_inspection):
+		var bounds: Rect2 = _inspection.get_global_transform_with_canvas() * _inspection.get_rect()
+		if bounds.has_point(pointer):
+			_showcase.track(_inspection.definition, bounds, delta)
+			return
+	else:
+		var item: Dictionary = _pick(_point(pointer))
+		var face: CardFace = item.get("sprite") as CardFace
+		if face != null:
+			var bounds: Rect2 = face.get_global_transform_with_canvas() * face.get_rect()
+			_showcase.track(face.definition, bounds, delta)
+			return
+	_showcase.clear()
 
 
 func _build_opening_lesson() -> void:
@@ -342,7 +367,7 @@ func _handle_mouse(event: InputEventMouseButton) -> bool:
 		return true
 	if event.button_index != MOUSE_BUTTON_LEFT:
 		return false
-	if event.pressed and point.distance_to(CLOSE_POS) < 13.0:
+	if event.pressed and point.distance_to(CLOSE_POS) < BoosterViewer.CLOSE_RADIUS:
 		close_table()
 		return true
 	if _choice != null:
@@ -369,7 +394,7 @@ func _handle_mouse(event: InputEventMouseButton) -> bool:
 		_dragging = false
 		_finish_drag(picked)
 	elif str(picked.id).is_empty():
-		_inspect(picked.card)
+		_inspect(picked.sprite as CardFace)
 	else:
 		_focus_pack(picked)
 	return true
@@ -435,15 +460,26 @@ func _change_page(delta: int) -> void:
 		_refresh()
 
 
-func _inspect(card: CardDefinition) -> void:
+func _inspect(source: CardFace) -> void:
 	_inspection = CardFace.new()
-	_inspection.configure(card, true)
+	_inspection.configure(source.definition, true)
+	if source.is_repeat_marked():
+		_inspection.set_copy_count(_rewards.call("card_count", source.definition), true)
 	_inspection.position = BOARD_SIZE * 0.5
 	_inspection.scale = Vector2.ONE * 0.58
 	_inspection.z_index = 3
 	_inspection.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_board.add_child(_inspection)
 	_pieces.modulate = Color(0.55, 0.55, 0.55)
+
+
+func _refresh_copy_totals() -> void:
+	for item: Dictionary in _items:
+		var face: CardFace = item.sprite as CardFace
+		if face != null and face.is_repeat_marked():
+			face.set_copy_count(_rewards.call("card_count", face.definition), true)
+	if is_instance_valid(_inspection) and _inspection.is_repeat_marked():
+		_inspection.set_copy_count(_rewards.call("card_count", _inspection.definition), true)
 
 
 func _end_inspection() -> void:
@@ -466,7 +502,7 @@ func _focus_pack(item: Dictionary) -> void:
 	_surface.add_child(_viewer)
 	_viewer.booster_opened.connect(_commit_cut.bind(item), CONNECT_ONE_SHOT)
 	_viewer.viewer_closed.connect(_return_from_pack.bind(item), CONNECT_ONE_SHOT)
-	_viewer.open_pack(int(item.volume), cards)
+	_viewer.open_pack(int(item.volume), cards, Callable(_rewards, "card_count"))
 
 
 func _commit_cut(_preview: Array[CardDefinition], item: Dictionary) -> void:
@@ -477,6 +513,7 @@ func _commit_cut(_preview: Array[CardDefinition], item: Dictionary) -> void:
 
 
 func _return_from_pack(item: Dictionary) -> void:
+	var stack: BoosterCardStack = _viewer.card_stack
 	_viewer.queue_free()
 	_viewer = null
 	_pieces.modulate = Color.WHITE
@@ -492,6 +529,8 @@ func _return_from_pack(item: Dictionary) -> void:
 		var slot: Dictionary = spots[BoosterCardStack.FINAL_COLUMNS[index]]
 		var face: CardFace = CardFace.new()
 		face.configure(card)
+		if stack.is_repeated(index):
+			face.set_copy_count(_rewards.call("card_count", card), true)
 		face.scale = Vector2.ONE * CARD_WIDTH / 208.0
 		_add_item(face, slot.point, int(slot.page), "", 0, card)
 	if _pending_reveal.is_empty() and _items.has(item):

@@ -31,8 +31,16 @@ const LULL_INTERVAL_MULTIPLIER: float = 2.25
 const NAVIGATION_BUDGET_USEC: int = 3500
 const OPENING_SPAWNS_PER_TICK: int = 2
 const OPENING_DURATION: float = 1.0
+const MAX_IDLE_PROJECTILES: int = 64
 const MINIBOSS_MAX_WAIT: float = 8.0
 const MINIBOSS_COVER_DISTANCE: float = 215.0
+const GROUND_SPAWN_SECTORS: Array[int] = [0, 4, 2, 6, 1, 5, 3, 7]
+const GROUND_SPAWN_MIN_DISTANCE: float = 112.0
+const GROUND_SPAWN_SPACING: float = 32.0
+const GROUND_OPENING_INTERVAL: float = 0.30
+const GROUND_PRESSURE_RADIUS: float = 152.0
+const GROUND_PRESSURE_LIMIT: int = 16
+const GROUND_SECTOR_LIMIT: int = 4
 const ARENA_BOUNDARY: Script = preload("res://scripts/dungeon/pedestal_arena_boundary.gd")
 enum Phase { WAITING, ACTIVE, CLEARED, ABORTED }
 
@@ -71,6 +79,7 @@ var _next_miniboss_check: float = 0.0
 var _routing_remaining: float = 0.0
 var _elapsed: float = 0.0
 var _spawn_sequence: int = 0
+var _ground_spawn_cursor: int = 0
 var _mixed: bool = false
 var _has_pedestal: bool = false
 var miniboss: Node2D
@@ -86,6 +95,8 @@ var _route_deadlines: Dictionary = {}
 var _previous_player: Vector2 = Vector2.ZERO
 var projectiles: Array[Node2D] = []
 var _projectiles_by_shooter: Dictionary[int, int] = {}
+var _projectile_pool: Dictionary[StringName, Array] = {}
+var _idle_projectiles: int = 0
 var _sfx: SFX
 var _reward_round: int = 0
 
@@ -119,9 +130,8 @@ func configure(config: Dictionary, area: Rect2, subject: Player, rules: Node2D, 
 		arena_boundary = ARENA_BOUNDARY.new() as StaticBody2D
 		arena_boundary.name = "ArenaBoundary"
 		add_child(arena_boundary)
-		var art_clear: Variant = gameplay.get("chamber_art_clear")
 		arena_boundary.call("configure", arena_center, arena_radius, player, _height_query,
-			config.get("AllowedArenaCells", {}) as Dictionary, art_clear if art_clear is Callable else Callable())
+			config.get("AllowedArenaCells", {}) as Dictionary)
 		arena_region = arena_boundary.get("region") as Dictionary
 
 
@@ -170,7 +180,7 @@ func begin() -> void:
 	_elite_defeated = false
 	_opening_remaining = int(profile.get("open_world_initial_pack" if _mixed else "initial_pack"))
 	_opening_delay = OPENING_DURATION
-	_spawn_remaining = _spawn_interval()
+	_spawn_remaining = 0.0 if _mixed else _spawn_interval()
 	started.emit()
 
 func _show_combat_controls() -> void:
@@ -180,7 +190,7 @@ func _show_combat_controls() -> void:
 	box.add_to_group(&"card_table_modal")
 	var sequence: DialogueSequence = DialogueSequence.new()
 	var line: DialogueLine = DialogueLine.new()
-	line.text = "[center][b]COMBATE[/b]\nWASD · Mover    Shift · Rolar\nMouse · Mirar\nClique esquerdo · Disparar\nClique direito · Aparar[/center]"
+	line.text = "[center][b]COMBATE[/b]\nMouse · Mirar\nClique esquerdo · Disparar\nClique direito · Aparar[/center]"
 	sequence.lines.append(line)
 	add_child(box)
 	box.dialogue_finished.connect(func(_id: StringName) -> void:
@@ -298,19 +308,19 @@ func _physics_process(delta: float) -> void:
 		_update_stage()
 	var boss_arrived: bool = _miniboss_pending and _try_miniboss_entry()
 	if not boss_arrived and (completion_reason.is_empty() or _elite_required):
-		if _opening_remaining > 0:
+		if _mixed:
+			_tick_ground_spawns(subject, delta)
+		elif _opening_remaining > 0:
 			var batch: int = mini(_opening_remaining, OPENING_SPAWNS_PER_TICK)
 			for index: int in range(batch):
 				_spawn_one()
 			_opening_remaining -= batch
 		else:
 			_spawn_remaining -= delta
-		if _spawn_remaining <= 0.0:
-			var lull: bool = _reinforcements_throttled()
-			_spawn_remaining += _spawn_interval() * (LULL_INTERVAL_MULTIPLIER if lull else 1.0)
-			var reinforcements: int = 1 if lull else int(profile.get("open_world_reinforcements")) if _mixed else 2 + difficulty_stage
-			for index: int in range(reinforcements):
-				_spawn_one()
+			if _spawn_remaining <= 0.0:
+				_spawn_remaining += _spawn_interval()
+				for index: int in range(2 + difficulty_stage):
+					_spawn_one()
 	if refresh_routes:
 		_routing_remaining = 0.25
 		navigation.call("update_crowd", actors)
@@ -322,7 +332,30 @@ func _physics_process(delta: float) -> void:
 		if not is_instance_valid(actor) or not bool(actor.call("is_alive")):
 			continue
 		_move_actor(actor as CharacterBody2D, subject, delta)
+	if _mixed:
+		CONTACTS.invalidate_horde_positions(get_tree())
 	_previous_player = subject
+
+
+func _tick_ground_spawns(subject: Vector2, delta: float) -> void:
+	_spawn_remaining = maxf(0.0, _spawn_remaining - delta)
+	if _spawn_remaining > 0.0:
+		return
+	var nearby: int = 0
+	for actor: Node2D in actors:
+		if actor.position.distance_squared_to(subject) <= GROUND_PRESSURE_RADIUS * GROUND_PRESSURE_RADIUS:
+			nearby += 1
+	if nearby >= GROUND_PRESSURE_LIMIT or _spawn_one() == null:
+		# Retry once the fight creates room, without queuing skipped spawns.
+		_spawn_remaining = GROUND_OPENING_INTERVAL
+		return
+	if _opening_remaining > 0:
+		_opening_remaining -= 1
+		_spawn_remaining = GROUND_OPENING_INTERVAL if _opening_remaining > 0 else _spawn_interval()
+		return
+	var slowdown: float = LULL_INTERVAL_MULTIPLIER if _reinforcements_throttled() else lerpf(
+		1.0, 1.65, clampf(float(nearby - 8) / (GROUND_PRESSURE_LIMIT - 8), 0.0, 1.0))
+	_spawn_remaining = _spawn_interval() * slowdown
 
 
 func _try_miniboss_entry() -> bool:
@@ -454,12 +487,7 @@ func _spawn_one() -> Node2D:
 	_spawn_sequence += 1
 	if arena_radius > 0.0:
 		if _mixed:
-			# A riverbank can close an entire approach. Try the other sectors.
-			for offset: int in range(4):
-				var recruit: Node2D = _spawn_arena_spirit(view, (side + offset) % 4)
-				if recruit != null:
-					return recruit
-			return null
+			return _spawn_ground_reinforcement(view)
 		return _spawn_arena_spirit(view, side)
 	var point: Vector2 = outer.get_center()
 	var outward: Vector2 = Vector2.ZERO
@@ -500,19 +528,88 @@ func _spawn_arena_spirit(view: Rect2, side: int) -> Node2D:
 		var angle: float = float(side) * PI * 0.5 + _random.randf_range(-0.7, 0.7)
 		var distance: float = arena_radius + float(profile.get("spawn_margin")) + floorf(float(attempt) / 8.0) * 16.0
 		var point: Vector2 = center + Vector2.from_angle(angle) * distance
-		if _mixed:
-			point = ground_navigation.center(ground_navigation.cell(point))
 		if view.grow(20.0).has_point(point):
 			continue
 		var occupied: bool = false
 		for other: Node2D in actors:
-			var spacing: float = 32.0 if _mixed else SPACING
-			if other.position.distance_squared_to(point) < spacing * spacing:
+			if other.position.distance_squared_to(point) < SPACING * SPACING:
 				occupied = true
 				break
-		if not occupied and (not _mixed or bool(navigation.call("can_enter", point, center))):
+		if not occupied:
 			return _create_spirit(point, view, side)
 	return null
+
+
+func _spawn_ground_reinforcement(view: Rect2) -> Node2D:
+	var subject: Vector2 = to_local(player.global_position)
+	var hidden_view: Rect2 = view.grow(12.0)
+	var nearby_by_sector: PackedInt32Array
+	nearby_by_sector.resize(GROUND_SPAWN_SECTORS.size())
+	for actor: Node2D in actors:
+		var heading: Vector2 = actor.position - subject
+		if heading.length_squared() <= GROUND_PRESSURE_RADIUS * GROUND_PRESSURE_RADIUS:
+			var side: int = posmod(roundi(heading.angle() / (TAU / GROUND_SPAWN_SECTORS.size())), GROUND_SPAWN_SECTORS.size())
+			nearby_by_sector[side] += 1
+	for offset: int in range(GROUND_SPAWN_SECTORS.size()):
+		var index: int = (_ground_spawn_cursor + offset) % GROUND_SPAWN_SECTORS.size()
+		var sector: int = GROUND_SPAWN_SECTORS[index]
+		if nearby_by_sector[sector] >= GROUND_SECTOR_LIMIT:
+			continue
+		var point: Vector2 = _ground_spawn_point(subject, hidden_view, sector)
+		if not point.is_finite():
+			continue
+		_ground_spawn_cursor = (index + 1) % GROUND_SPAWN_SECTORS.size()
+		var enemy: Node2D = _create_spirit(point, view, sector)
+		if hidden_view.has_point(_project_spawn_point(point)):
+			enemy.modulate.a = 0.35
+			enemy.create_tween().tween_property(enemy, "modulate:a", 1.0, 0.24)
+		return enemy
+	return null
+
+
+func _ground_spawn_point(subject: Vector2, hidden_view: Rect2, sector: int) -> Vector2:
+	var fallback: Vector2 = Vector2.INF
+	var angle: float = float(sector) * TAU / GROUND_SPAWN_SECTORS.size()
+	var projected_subject: Vector2 = _project_spawn_point(subject)
+	for attempt: int in range(6):
+		var direction: Vector2 = Vector2.from_angle(angle + _random.randf_range(-0.34, 0.34))
+		var edge_distance: float = _distance_to_spawn_view_edge(projected_subject, direction, hidden_view)
+		for offset: float in [34.0, 12.0, -26.0, -56.0, -96.0]:
+			var distance: float = clampf(edge_distance + offset, GROUND_SPAWN_MIN_DISTANCE + 8.0, 340.0)
+			var origin: Vector2 = subject + direction * distance
+			var point: Vector2 = ground_navigation.center(ground_navigation.cell(origin))
+			if point.distance_squared_to(subject) < GROUND_SPAWN_MIN_DISTANCE * GROUND_SPAWN_MIN_DISTANCE:
+				continue
+			if not ground_navigation.can_enter(point, subject) or not _ground_spawn_is_clear(point):
+				continue
+			if not hidden_view.has_point(_project_spawn_point(point)):
+				return point
+			# A sector that reaches water or the world edge can still flank
+			# through the part of the arena on the player's side.
+			if not fallback.is_finite() and arena_boundary.has_point(point, 8.0):
+				fallback = point
+	return fallback
+
+
+func _distance_to_spawn_view_edge(point: Vector2, direction: Vector2, view: Rect2) -> float:
+	var edge: Vector2 = Vector2(
+		view.end.x if direction.x > 0.0 else view.position.x,
+		view.end.y if direction.y > 0.0 else view.position.y)
+	var horizontal: float = (edge.x - point.x) / direction.x if absf(direction.x) > 0.001 else INF
+	var vertical: float = (edge.y - point.y) / direction.y if absf(direction.y) > 0.001 else INF
+	return minf(horizontal, vertical)
+
+
+func _project_spawn_point(point: Vector2) -> Vector2:
+	var height: float = float(_height_query.call(to_global(point))) if _height_query.is_valid() else 0.0
+	return point - Vector2(0.0, height)
+
+
+func _ground_spawn_is_clear(point: Vector2) -> bool:
+	for other: Node2D in actors:
+		if other.position.distance_squared_to(point) < GROUND_SPAWN_SPACING * GROUND_SPAWN_SPACING:
+			return false
+	return not is_instance_valid(miniboss) or miniboss.position.distance_squared_to(point) >= GROUND_SPAWN_SPACING * GROUND_SPAWN_SPACING
 
 
 func _create_spirit(point: Vector2, view: Rect2, side: int) -> Node2D:
@@ -532,6 +629,10 @@ func _create_spirit(point: Vector2, view: Rect2, side: int) -> Node2D:
 	ghost.set("phase", _random.randf_range(0.0, TAU))
 	ghost.call("apply_profile", profile, difficulty_stage, true)
 	add_child(ghost)
+	ghost.z_index = 0
+	# Flying tutorial spirits still ignore terrain walls, but route around the altar body.
+	if not _mixed:
+		(ghost as CharacterBody2D).collision_mask |= 1 << 10
 	ghost.reset_physics_interpolation()
 	actors.append(ghost)
 	if _first_mob_at < 0.0:
@@ -542,25 +643,56 @@ func _create_spirit(point: Vector2, view: Rect2, side: int) -> Node2D:
 	return ghost
 
 
-func spawn_horde_projectile(shot: Node2D) -> void:
-	var shooter: Node2D = shot.get("shooter") as Node2D
+func acquire_horde_projectile(shooter: HORDE_ENEMY) -> HORDE_SHOT:
 	var id: int = shooter.get_instance_id()
 	if phase != Phase.ACTIVE or projectiles.size() >= int(profile.get("open_world_maximum_projectiles")) \
 			or int(_projectiles_by_shooter.get(id, 0)) >= int(profile.get("open_world_projectiles_per_enemy")):
-		shot.free()
-		return
+		return null
+	var species: StringName = StringName(shooter.species)
+	if _projectile_pool.has(species) and not _projectile_pool[species].is_empty():
+		_idle_projectiles -= 1
+		return _projectile_pool[species].pop_back() as HORDE_SHOT
+	return HORDE_SHOT.new()
+
+
+func spawn_horde_projectile(shot: HORDE_SHOT) -> void:
+	var id: int = shot.shooter.get_instance_id()
+	var species: StringName = StringName((shot.shooter as HORDE_ENEMY).species)
+	shot.pool_shooter_id = id
+	shot.pool_species = species
+	shot.pooled = true
 	projectiles.append(shot)
 	_projectiles_by_shooter[id] = int(_projectiles_by_shooter.get(id, 0)) + 1
-	shot.tree_exiting.connect(_on_projectile_exiting.bind(shot, id), CONNECT_ONE_SHOT)
-	add_child(shot)
-	if _sfx != null and shooter is HORDE_ENEMY and shot is HORDE_SHOT:
-		var species: StringName = StringName((shooter as HORDE_ENEMY).species)
-		_sfx.queue_horde(species, SFX.Event.ATTACK, CONTACTS.damage_center(shooter))
-		(shot as HORDE_SHOT).player_hit.connect(_sfx.player_hit.bind(species))
+	if shot.is_inside_tree():
+		shot.reactivate()
+	else:
+		shot.tree_exiting.connect(_forget_projectile.bind(shot), CONNECT_ONE_SHOT)
+		if _sfx != null:
+			shot.player_hit.connect(_sfx.player_hit.bind(species))
+		add_child(shot)
+	if _sfx != null:
+		_sfx.queue_horde(species, SFX.Event.ATTACK, CONTACTS.damage_center(shot.shooter))
 
 
-func _on_projectile_exiting(shot: Node2D, shooter_id: int) -> void:
+func recycle_horde_projectile(shot: HORDE_SHOT) -> void:
+	_forget_projectile(shot)
+	if phase != Phase.ACTIVE or _idle_projectiles >= MAX_IDLE_PROJECTILES:
+		shot.queue_free()
+		return
+	shot.target = null
+	shot.shooter = null
+	shot.height_query = Callable()
+	if not _projectile_pool.has(shot.pool_species):
+		_projectile_pool[shot.pool_species] = []
+	_projectile_pool[shot.pool_species].append(shot)
+	_idle_projectiles += 1
+
+
+func _forget_projectile(shot: HORDE_SHOT) -> void:
+	if not projectiles.has(shot):
+		return
 	projectiles.erase(shot)
+	var shooter_id: int = shot.pool_shooter_id
 	var remaining: int = int(_projectiles_by_shooter.get(shooter_id, 1)) - 1
 	if remaining <= 0:
 		_projectiles_by_shooter.erase(shooter_id)
@@ -587,20 +719,25 @@ func _separation(actor: Node2D) -> Vector2:
 	var correction: Vector2 = Vector2.ZERO
 	for y: int in range(-1, 2):
 		for x: int in range(-1, 2):
-			for other: Node2D in _buckets.get(bucket + Vector2i(x, y), []):
+			var cell: Vector2i = bucket + Vector2i(x, y)
+			if not _buckets.has(cell):
+				continue
+			for other: Node2D in _buckets[cell]:
 				if other == actor or not bool(other.call("is_alive")):
 					continue
 				var away: Vector2 = actor.position - other.position
-				var distance: float = away.length()
 				var clearance: float = BUCKET
 				if _mixed:
 					clearance = (radius + float(other.call("get_separation_radius"))) * GROUND_CLEARANCE_SCALE
+				var distance_squared: float = away.length_squared()
+				if distance_squared >= clearance * clearance:
+					continue
+				var distance: float = sqrt(distance_squared)
 				if distance < 0.001:
 					away = Vector2.RIGHT.rotated(float(mini(actor.get_instance_id(), other.get_instance_id()) % 628) * 0.01)
 					away *= 1.0 if actor.get_instance_id() > other.get_instance_id() else -1.0
 					distance = 0.01
-				if distance < clearance:
-					correction += away.normalized() * (1.0 - distance / clearance)
+				correction += away.normalized() * (1.0 - distance / clearance)
 	return correction.limit_length(1.6)
 
 
@@ -673,13 +810,17 @@ func _resolve_crowd_contacts(actor: Node2D) -> void:
 	var bucket: Vector2i = _crowd_cell(actor.position)
 	for y: int in range(-1, 2):
 		for x: int in range(-1, 2):
-			for other: Node2D in _buckets.get(bucket + Vector2i(x, y), []):
+			var cell: Vector2i = bucket + Vector2i(x, y)
+			if not _buckets.has(cell):
+				continue
+			for other: Node2D in _buckets[cell]:
 				if other.get_instance_id() <= actor.get_instance_id() or not bool(other.call("is_alive")):
 					continue
 				var away: Vector2 = actor.position - other.position
-				var distance: float = away.length()
-				if distance >= GROUND_CONTACT_SPACING:
+				var distance_squared: float = away.length_squared()
+				if distance_squared >= GROUND_CONTACT_SPACING * GROUND_CONTACT_SPACING:
 					continue
+				var distance: float = sqrt(distance_squared)
 				var normal: Vector2 = away / distance if distance > 0.001 else Vector2.RIGHT.rotated(float(actor.get_instance_id() % 628) * 0.01)
 				var correction: Vector2 = normal * (GROUND_CONTACT_SPACING - distance) * 0.5
 				if ground_navigation.can_move(actor.position, correction):
@@ -802,9 +943,13 @@ func _release_arena() -> void:
 		miniboss.call(&"dismiss")
 		miniboss = null
 	if _mixed:
-		for child: Node in get_children():
-			if child is HORDE_SHOT:
-				(child as HORDE_SHOT).dismiss()
+		for shot: HORDE_SHOT in projectiles:
+			shot.dismiss()
+		for shots: Array in _projectile_pool.values():
+			for shot: HORDE_SHOT in shots:
+				shot.queue_free()
+		_projectile_pool.clear()
+		_idle_projectiles = 0
 	if arena_boundary != null:
 		arena_boundary.call("set_active", false)
 	if gameplay.has_meta(&"active_pedestal_encounter") and gameplay.get_meta(&"active_pedestal_encounter") == self:

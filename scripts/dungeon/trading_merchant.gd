@@ -66,7 +66,6 @@ func _choice(sequence: DialogueSequence, title: String, event: StringName = &"",
 	choice.event_name = event
 	choice.event_payload = payload
 	choice.detail = detail
-	choice.in_footer = event.is_empty() or title == "Voltar"
 	choice.prefer_initial_focus = title == "Voltar" and event == &"merchant_catalog"
 	choice.next_line_index = DialogueLine.END_DIALOGUE if event.is_empty() else 0
 	sequence.lines[0].choices.append(choice)
@@ -89,7 +88,8 @@ func _main_menu(message: String = "") -> DialogueSequence:
 	_choice(sequence, OFFER_LABEL[merchant_id], &"merchant_catalog")
 	_choice(sequence, TOPIC_LABEL[merchant_id], &"merchant_topic")
 	_choice(sequence, ROUTE_LABEL[merchant_id], &"merchant_route")
-	_choice(sequence, "Guardar para depois" if not gift.is_empty() else "Encerrar")
+	if not gift.is_empty():
+		_choice(sequence, "Guardar para depois")
 	return sequence
 
 
@@ -181,6 +181,9 @@ func _is_equipped(card: CardDefinition) -> bool:
 func _finish_trade(payload: Dictionary) -> DialogueSequence:
 	var offer: Dictionary = payload.offer
 	var result: StringName = _session.call("confirm_offer", merchant_id, str(offer.id), int(payload.count))
+	if result != &"ok" and is_instance_valid(_dialogue):
+		const SFX: Script = preload("res://scripts/audio/game_sfx.gd")
+		SFX.play(_dialogue, SFX.DENIED, -21.0, &"Master", 160)
 	match result:
 		&"ok":
 			if merchant_id == &"tan":

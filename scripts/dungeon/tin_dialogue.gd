@@ -69,11 +69,6 @@ func _append_menu(sequence: DialogueSequence, question: String, route_lines: Arr
 		replay.event_name = &"tin_replay_intro"
 		replay.next_line_index = menu_index
 		menu.choices.append(replay)
-	var close: DialogueChoice = DialogueChoice.new()
-	close.text = "Encerrar"
-	close.in_footer = true
-	close.next_line_index = DialogueLine.END_DIALOGUE
-	menu.choices.append(close)
 
 
 func route(world: Node2D, point: Vector2, pedestals: Array, walkable: Dictionary, regional: bool = false) -> Array[String]:

@@ -147,6 +147,9 @@ func _try_reflect(contact: Dictionary, body: Node2D) -> bool:
 		impacted.emit(global_position, model, 5.0, reflected)
 		_flight_speed *= CONTACTS.WALL_RICOCHET_SPEED
 	_reflected = true
+	const SFX: Script = preload("res://scripts/audio/game_sfx.gd")
+	if is_instance_valid(shooter):
+		SFX.play(shooter, SFX.RICOCHET, -23.0, &"WeaponSFX", 160)
 	_distance_before_split = INF
 	turn_rate = 0.0
 	direction = reflected

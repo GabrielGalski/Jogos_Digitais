@@ -3,6 +3,7 @@ extends CharacterBody2D
 
 signal defeated
 
+const RUN_DIFFICULTY: Script = preload("res://scripts/game/run_difficulty.gd")
 const IDLE: Texture2D = preload("res://assets/enemies/golem_elite/Golem_Armor_Idle.png")
 const RUN: Texture2D = preload("res://assets/enemies/golem_elite/Golem_Armor_Run.png")
 const ATTACK: Texture2D = preload("res://assets/enemies/golem_elite/Golem_Armor_AttackA.png")
@@ -28,6 +29,7 @@ var horde_members: Array[Node2D] = []
 var height_query: Callable
 var floor_query: Callable
 var health: float = MAX_HEALTH
+var _max_health: float = MAX_HEALTH
 var _sprite: Sprite2D
 var _impact: Sprite2D
 var _impact_ground: Vector2
@@ -43,6 +45,8 @@ var _last_stake_frame: int = -1
 
 
 func _ready() -> void:
+	_max_health = RUN_DIFFICULTY.enemy_health(MAX_HEALTH)
+	health = _max_health
 	add_to_group(&"enemy_bodies")
 	add_to_group(&"golem_elites")
 	set_meta(&"is_boss", true)
@@ -86,7 +90,7 @@ func get_current_health() -> float:
 
 
 func get_maximum_health() -> float:
-	return MAX_HEALTH
+	return _max_health
 
 
 func get_projectile_hurt_capsule() -> Dictionary:

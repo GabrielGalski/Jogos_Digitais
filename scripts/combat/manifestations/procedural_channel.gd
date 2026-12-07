@@ -26,6 +26,7 @@ var _jet: CPUParticles2D
 var _sparks: CPUParticles2D
 var _ricochet: bool
 var _beam_reflected: bool
+var _played_reflection: bool = false
 var _beam_reflected_from_enemy: bool
 var _reflected_beam_target: Node2D
 var _enemy_bounce_claimed: bool
@@ -94,14 +95,19 @@ func advance(delta: float, origin: Vector2, aim: Vector2, requested: bool, ricoc
 	if not requested or not _ricochet:
 		_enemy_bounce_claimed = false
 		_enemy_bounce_target = null
+		_played_reflection = false
 	if model.family == ProceduralManifestationModel.Family.STREAM:
 		_update_flame()
+		if _reflected_length > 0.0:
+			_play_reflection()
 		return
 	visible = firing
 	if not firing:
 		return
 	length = model.reach
 	_update_beam_contact()
+	if _beam_reflected:
+		_play_reflection()
 	halo.position = direction * length * 0.5
 	halo.rotation = direction.angle()
 	halo.scale = Vector2((length + 12.0) / 32.0, 0.4)
@@ -109,6 +115,14 @@ func advance(delta: float, origin: Vector2, aim: Vector2, requested: bool, ricoc
 	tip.rotation = _beam_out.angle()
 	tip.texture = factory.texture_for(model, int(firing_age * 16.0), Vector2.RIGHT)
 	queue_redraw()
+
+
+func _play_reflection() -> void:
+	if _played_reflection:
+		return
+	_played_reflection = true
+	const SFX: Script = preload("res://scripts/audio/game_sfx.gd")
+	SFX.play(self, SFX.RICOCHET, -24.0, &"WeaponSFX")
 
 
 func set_element(phase: int) -> void:

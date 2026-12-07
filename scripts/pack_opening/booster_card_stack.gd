@@ -26,6 +26,8 @@ enum CardMode {
 var cards: Array[CardFace] = []
 var _card_scale: float = 1.0
 var _half_size: Vector2
+var _read_count: Callable
+var _reveal_counts: Array[int] = []
 var mode := CardMode.HIDDEN
 var reveal_step := 0
 var stack_hover_amount := 0.0
@@ -44,6 +46,8 @@ func set_reward(reward: Array[CardDefinition], pack_size: Vector2) -> void:
 	_card_scale = minf(fit.x, fit.y) / MAX_CARD_ZOOM
 	_half_size = CardFace.ART_BOUNDS.size * _card_scale * 0.5
 	cards.clear()
+	_reveal_counts.clear()
+	_read_count = Callable()
 	for index: int in range(_slots.size()):
 		var slot: CardFace = _slots[index]
 		slot.visible = index < reward.size()
@@ -53,15 +57,37 @@ func set_reward(reward: Array[CardDefinition], pack_size: Vector2) -> void:
 		cards.append(slot)
 
 
+func snapshot_ownership(read_count: Callable) -> void:
+	_read_count = read_count
+	_reveal_counts.clear()
+	if not read_count.is_valid():
+		return
+	var totals: Dictionary[StringName, int] = {}
+	for card: CardFace in cards:
+		var id: StringName = card.definition.card_id
+		if not totals.has(id):
+			totals[id] = read_count.call(card.definition)
+		totals[id] += 1
+		_reveal_counts.append(totals[id])
+
+
+func is_repeated(index: int) -> bool:
+	return index >= 0 and index < _reveal_counts.size() and _reveal_counts[index] > 1
+
+
 func begin_reveal() -> void:
 	mode = CardMode.REVEALING
 	target_positions = STACK_POSITIONS.duplicate()
+	if is_repeated(0):
+		cards[0].set_copy_count(_reveal_counts[0], true)
 	show()
 
 
 func finish_reveal() -> void:
 	reveal_step = mini(1, cards.size())
 	mode = CardMode.STACKED if cards.size() > 1 else CardMode.SPREAD
+	if mode == CardMode.SPREAD:
+		_show_copy_totals()
 	set_process(true)
 
 
@@ -80,6 +106,7 @@ func reset_cards() -> void:
 		card.scale = Vector2.ONE * _card_scale
 		card.modulate.a = 1.0
 		card.z_index = 3 - index
+		card.set_copy_count(0)
 		card.set_face_down(index > 0)
 
 
@@ -152,10 +179,22 @@ func _advance_stack() -> void:
 	var card: CardFace = cards[reveal_step]
 	target_positions[reveal_step] = Vector2.ZERO
 	card.set_face_down(false)
+	if is_repeated(reveal_step):
+		card.set_copy_count(_reveal_counts[reveal_step], true)
 	reveal_step += 1
 	if reveal_step == cards.size():
 		mode = CardMode.SPREAD
+		_show_copy_totals()
 	card_presented.emit(reveal_step)
+
+
+func _show_copy_totals() -> void:
+	if not _read_count.is_valid():
+		return
+	for index: int in range(cards.size()):
+		if is_repeated(index):
+			var card: CardFace = cards[index]
+			card.set_copy_count(_read_count.call(card.definition), true)
 
 
 func _top_index() -> int:
@@ -197,6 +236,14 @@ func _find_top_card(pointer: Vector2) -> Sprite2D:
 			result = card
 			highest_z = card.z_index
 	return result
+
+
+func hovered_face(viewport_point: Vector2) -> CardFace:
+	if mode not in [CardMode.STACKED, CardMode.SPREAD] or is_instance_valid(dragged_card):
+		return null
+	var point: Vector2 = get_global_transform_with_canvas().affine_inverse() * viewport_point
+	var card: CardFace = _find_top_card(point) as CardFace
+	return card if card != null and not card.is_face_down() else null
 
 
 func _contains_point(card: Sprite2D, pointer: Vector2) -> bool:

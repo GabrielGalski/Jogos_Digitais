@@ -1,4 +1,5 @@
 extends Node2D
+const GAME_SFX: Script = preload("res://scripts/audio/game_sfx.gd")
 ## Secondary attacks and per-target heat for the Dragon cards.
 
 const METEOR: Script = preload("res://scripts/bosses/dragon/dragon_meteor.gd")
@@ -85,6 +86,7 @@ func enemy_kill(runtime: CardCombatRuntime, attack: CardAttack = null) -> void:
 func _meteor_impact(at: Vector2, radius: float, attack: CardAttack, height: float) -> void:
 	if player.dead:
 		return
+	GAME_SFX.play(self, GAME_SFX.METEOR, -19.0, &"WeaponSFX", 110)
 	var combat: CombatEffects = service.call("effects")
 	for enemy: Node2D in service.call("enemies"):
 		var ground: Vector2 = enemy.global_position
@@ -133,6 +135,7 @@ func _advance_wind(wind: Dictionary, delta: float) -> bool:
 
 
 func _explode_wind(center: Vector2, direction: Vector2, height: float) -> void:
+	GAME_SFX.play(self, GAME_SFX.WIND, -24.0, &"WeaponSFX", 180)
 	var combat: CombatEffects = service.call("effects")
 	for enemy: Node2D in service.call("enemies"):
 		if not bool(service.call("valid_enemy", enemy)) or enemy.global_position.distance_squared_to(center) > WIND_RADIUS * WIND_RADIUS \

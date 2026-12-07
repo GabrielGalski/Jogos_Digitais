@@ -3,6 +3,7 @@ extends CharacterBody2D
 signal health_changed(current: float, maximum: float)
 signal defeated
 
+const RUN_DIFFICULTY: Script = preload("res://scripts/game/run_difficulty.gd")
 const ART: Script = preload("res://scripts/bosses/vampire/vampire_art.gd")
 const SERPENT: Script = preload("res://scripts/bosses/vampire/vampire_serpent.gd")
 const CONTACTS: Script = preload("res://scripts/combat/projectile_enemy_contacts.gd")
@@ -73,6 +74,7 @@ func configure(player: Player, arena: Rect2, attacks: Node2D) -> void:
 
 
 func _ready() -> void:
+	max_health = RUN_DIFFICULTY.enemy_health(max_health)
 	health = max_health
 	set_meta(&"is_boss", true)
 	add_to_group(&"boss_bodies")

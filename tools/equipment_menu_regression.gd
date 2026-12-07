@@ -83,6 +83,15 @@ func _menu_contract(first_scene: bool) -> void:
 	for code: StringName in [&"M02", &"M05", &"M08", &"CARD_INF_003", &"CARD_MUT_004"]:
 		if code == &"CARD_INF_003" and runtime.infusion_effect() == 2 or code == &"CARD_MUT_004" and runtime.mutation_effect() == 3:
 			continue
+		var kind: int = CardDefinition.Kind.MANIFESTATION
+		if code == &"CARD_INF_003":
+			kind = CardDefinition.Kind.INFUSION
+		elif code == &"CARD_MUT_004":
+			kind = CardDefinition.Kind.MUTATION
+		await click(stage.get_node("AspectTab%d" % kind) as Button)
+		available = menu.get("_available")
+		check(available.all(func(card: CardDefinition) -> bool: return card.get_kind() == kind),
+			"Tab lists only cards of its own aspect")
 		var page: int = available.find_custom(func(card: CardDefinition) -> bool: return card.card_id == code)
 		check(page >= 0, "Card is offered by the collection: " + String(code))
 		if page >= 0:

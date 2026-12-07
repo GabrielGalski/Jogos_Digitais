@@ -109,6 +109,8 @@ func _scan_nearby() -> void:
 
 
 func _succeed(source: Node2D, recoil: Vector2) -> void:
+	const SFX: Script = preload("res://scripts/audio/game_sfx.gd")
+	SFX.play(self, SFX.PARRY, -15.0, &"NoxSFX")
 	queue_redraw()
 	# End the slide material before capturing the pose restored after parry.
 	body.end_roll()

@@ -37,7 +37,7 @@ func apply_profile(profile: Resource, stage: int, initialize_health: bool = fals
 	super(profile, stage, initialize_health)
 	if stats.is_empty():
 		return
-	max_resistance = float(stats.health)
+	max_resistance = RUN_DIFFICULTY.enemy_health(float(stats.health))
 	if initialize_health:
 		resistance = max_resistance
 	var heavy: bool = bool(stats.get("heavy", false))
@@ -84,6 +84,7 @@ func _process(delta: float) -> void:
 		return
 	if not is_in_group(&"immobilized_enemies"):
 		_age += delta
+	var previous_hit_time: float = hit_time
 	hit_time = maxf(0.0, hit_time - delta)
 	var t: float = 1.0 - hit_time / 0.20
 	var bounce: float = sin(PI * t)
@@ -93,7 +94,8 @@ func _process(delta: float) -> void:
 	if hit_time <= 0.0 and windup > 0.0:
 		_sprite.offset.x = -2.0 * signf(aim.x)
 		_sprite.scale = Vector2(1.08, 0.92)
-	(_sprite.material as ShaderMaterial).set_shader_parameter(&"flash_amount", clampf((hit_time - 0.105) / 0.035, 0.0, 1.0))
+	if previous_hit_time > 0.105:
+		(_sprite.material as ShaderMaterial).set_shader_parameter(&"flash_amount", clampf((hit_time - 0.105) / 0.035, 0.0, 1.0))
 	_sprite.frame = int((_age + phase) * 9.0) % 4
 	if is_instance_valid(target):
 		_sprite.flip_h = target.global_position.x < global_position.x
@@ -174,7 +176,11 @@ func _clear_shot() -> bool:
 
 
 func _fire() -> void:
-	var shot: SHOT = SHOT.new()
+	var parent: Node = get_parent()
+	var managed: bool = parent.has_method("acquire_horde_projectile")
+	var shot: SHOT = parent.call("acquire_horde_projectile", self) as SHOT if managed else SHOT.new()
+	if shot == null:
+		return
 	shot.target = target
 	shot.shooter = self
 	shot.direction = aim
@@ -188,7 +194,7 @@ func _fire() -> void:
 	shot._visual_height = float(heights.call(global_position)) if heights.is_valid() else 0.0
 	shot.fire_impact = species == "batilisk"
 	shot.position = position
-	if get_parent().has_method("spawn_horde_projectile"):
-		get_parent().call("spawn_horde_projectile", shot)
+	if managed:
+		parent.call("spawn_horde_projectile", shot)
 	else:
-		get_parent().add_child(shot)
+		parent.add_child(shot)

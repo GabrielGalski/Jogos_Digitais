@@ -3,6 +3,7 @@ extends CharacterBody2D
 ## MVP presentation and hit reactions, driven by the shared chamber AI.
 signal died(enemy: Minotaur)
 signal damaged(amount: float, remaining_health: float)
+const RUN_DIFFICULTY: Script = preload("res://scripts/game/run_difficulty.gd")
 const MELEE: PackedScene = preload("res://scenes/enemies/attacks/minotaur_melee_attack.tscn")
 const SFX: Script = preload("res://scripts/audio/horde_audio.gd")
 var sfx: SFX
@@ -46,6 +47,7 @@ var hit_material: ShaderMaterial
 @onready var body_shape: CollisionShape2D = $BodyCollision
 
 func _ready() -> void:
+	max_resistance = RUN_DIFFICULTY.enemy_health(max_resistance)
 	resistance = max_resistance
 	add_to_group(&"minotaurs")
 	add_to_group(&"enemy_ai_actor")

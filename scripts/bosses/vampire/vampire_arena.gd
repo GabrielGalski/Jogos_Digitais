@@ -2,6 +2,7 @@ extends Node2D
 
 const KIT: Script = preload("res://scripts/combat/player_gameplay_kit.gd")
 const BOSS: Script = preload("res://scripts/bosses/vampire/vampire_boss.gd")
+const VAMPIRE_CYCLE: Script = preload("res://scripts/game/vampire_cycle.gd")
 const STATE: Script = preload("res://scripts/bosses/elemental_golem/player_state.gd")
 const LIGHTING: Script = preload("res://scripts/visual/room_lighting.gd")
 const LIGHTING_PROFILE: Resource = preload("res://resources/visual/room_1_lighting.tres")
@@ -17,6 +18,7 @@ const CARD_CATALOG: Script = preload("res://scripts/cards/card_effect_catalog.gd
 const CUTSCENE: Script = preload("res://scripts/bosses/boss_cutscene.gd")
 const ROOM_REWARD: Script = preload("res://scripts/bosses/boss_room_reward.gd")
 const MUSIC: Script = preload("res://scripts/audio/scene_music.gd")
+const WARP_VISUAL: Script = preload("res://scripts/visual/warp_visual.gd")
 
 const MAP_PATH: String = "res://monster_booster.ldtk"
 const LEVEL_NAME: String = "Room_5_Vampire"
@@ -57,7 +59,12 @@ func _ready() -> void:
 	_music = MUSIC.attach_to(self) as MUSIC
 	player.defeated.connect(_music.fade_out)
 	_build_collision()
-	player.position = Vector2(HALL.get_center().x, HALL.position.y + 27.0)
+	player.position = arrival - WARP_VISUAL.FEET_OFFSET
+	var arrival_warp: WARP_VISUAL = WARP_VISUAL.new()
+	arrival_warp.name = "ArrivalWarpVisual"
+	arrival_warp.position = arrival
+	arrival_warp.z_index = -15
+	add_child(arrival_warp)
 	player.set_respawn_position(player.position)
 	player.movement_speed = 94.3
 	player.arena_bounds = ARENA.merge(STAIRS)
@@ -91,11 +98,12 @@ func _ready() -> void:
 	_cutscene.bind(player)
 	_reward = ROOM_REWARD.new()
 	add_child(_reward)
-	_reward.configure(player, ARENA.get_center(), ARENA.get_center() + Vector2(0, 42), &"vampire_reward_visited", request_scene_jump)
+	_reward.configure(player, ARENA.get_center(), ARENA.get_center() + Vector2(0, 42),
+		VAMPIRE_CYCLE.REWARD_VISITED, request_scene_jump)
 	_on_boss_health_changed(boss.health, boss.max_health)
 	(_boss_bar.get_node("Name") as Label).text = "Vampiro"
 	_boss_bar.hide()
-	if bool(get_node("/root/BoosterRewards").call("has_progress", &"vampire_defeated")):
+	if bool(get_node("/root/BoosterRewards").call("has_progress", VAMPIRE_CYCLE.DEFEATED)):
 		won = true
 		battle_started = true
 		boss.stop_attacks()
@@ -226,7 +234,10 @@ func is_sword_ground_point(point: Vector2) -> bool:
 
 
 func request_scene_jump() -> void:
-	get_node("/root/SceneJumper").call("travel_to_scene", self, JUMPER.WORLD_SCENE, player)
+	var prepare_return: Callable = Callable()
+	if won:
+		prepare_return = Callable(get_node("/root/BoosterRewards"), "finish_vampire_round")
+	get_node("/root/SceneJumper").call("travel_to_scene", self, JUMPER.WORLD_SCENE, player, prepare_return)
 
 
 func _on_boss_health_changed(current: float, maximum: float) -> void:
@@ -239,7 +250,7 @@ func _on_boss_defeated() -> void:
 		return
 	won = true
 	_music.fade_out(0.65)
-	get_node("/root/BoosterRewards").call("complete_boss", &"vampire_defeated", CARD_CATALOG.VAMPIRE_PACK)
+	get_node("/root/BoosterRewards").call("complete_boss", VAMPIRE_CYCLE.DEFEATED, CARD_CATALOG.VAMPIRE_PACK)
 	_boss_bar.hide()
 	_set_gate_locked(false)
 	await _cutscene.play_victory(boss.global_position + Vector2(0, -14), to_global(ARENA.get_center()), _reward.reveal)

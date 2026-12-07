@@ -10,6 +10,11 @@ var core: Sprite2D = null
 var halo: Sprite2D = null
 var _last_frame: int = -1
 var _last_direction: Vector2 = Vector2.ZERO
+var _last_trail_direction: Vector2 = Vector2.ZERO
+var _last_trail_length: float = -1.0
+static var _unshaded: CanvasItemMaterial
+static var _additive: CanvasItemMaterial
+static var _element_materials: Dictionary[Vector2i, ShaderMaterial] = {}
 
 
 func configure(definition: ProceduralManifestationModel, sprites: ProceduralWeaponSpriteFactory, aim: Vector2) -> void:
@@ -19,22 +24,23 @@ func configure(definition: ProceduralManifestationModel, sprites: ProceduralWeap
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	z_index = 3
-	var opaque: CanvasItemMaterial = CanvasItemMaterial.new()
-	opaque.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
-	material = opaque
+	if _unshaded == null:
+		_unshaded = CanvasItemMaterial.new()
+		_unshaded.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+		_additive = _unshaded.duplicate() as CanvasItemMaterial
+		_additive.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	material = _unshaded
 	halo = Sprite2D.new()
 	halo.name = "Halo"
 	halo.texture = factory.glow_texture()
 	halo.scale = Vector2.ONE * model.halo_size * 0.75 / 32.0
 	halo.modulate = Color(model.body_color, model.halo_opacity)
 	halo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	var additive: CanvasItemMaterial = opaque.duplicate() as CanvasItemMaterial
-	additive.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	halo.material = additive
+	halo.material = _additive
 	add_child(halo)
 	core = Sprite2D.new()
 	core.name = "Core32"
-	core.material = opaque
+	core.material = _unshaded
 	if model.projectile_texture != null:
 		core.texture = model.projectile_texture
 		core.scale = Vector2.ONE * model.visual_scale
@@ -48,17 +54,24 @@ func configure(definition: ProceduralManifestationModel, sprites: ProceduralWeap
 func _process(delta: float) -> void:
 	age += delta
 	_refresh()
-	queue_redraw()
+	var length: float = _trail_length()
+	if length != _last_trail_length or direction != _last_trail_direction:
+		_last_trail_length = length
+		_last_trail_direction = direction
+		queue_redraw()
 
 
 func set_element(phase: int) -> void:
 	var colors: Array[Color] = [Color("#fa412d"), Color("#67e649"), Color("#8affde")]
-	var shader: ShaderMaterial = ShaderMaterial.new()
-	shader.shader = preload("res://shaders/chimera_projectile.gdshader")
-	shader.set_shader_parameter(&"element_color", colors[phase])
-	if model.projectile_texture != null:
-		shader.set_shader_parameter(&"outline_pixels", 1.0)
-	core.material = shader
+	var key: Vector2i = Vector2i(phase, int(model.projectile_texture != null))
+	if not _element_materials.has(key):
+		var shader: ShaderMaterial = ShaderMaterial.new()
+		shader.shader = preload("res://shaders/chimera_projectile.gdshader")
+		shader.set_shader_parameter(&"element_color", colors[phase])
+		if model.projectile_texture != null:
+			shader.set_shader_parameter(&"outline_pixels", 1.0)
+		_element_materials[key] = shader
+	core.material = _element_materials[key]
 	halo.modulate = Color(colors[phase], 0.3)
 
 
@@ -73,10 +86,14 @@ func _refresh() -> void:
 	core.rotation = direction.angle()
 
 
-func _draw() -> void:
+func _trail_length() -> float:
 	if model == null or attached:
-		return
-	var length: float = minf(model.trail_length * 0.7, age * model.card.projectile_speed)
+		return 0.0
+	return minf(model.trail_length * 0.7, age * model.card.projectile_speed)
+
+
+func _draw() -> void:
+	var length: float = _trail_length()
 	if length <= 2.0:
 		return
 	# Small overlapping segments taper in width and opacity away from the head.

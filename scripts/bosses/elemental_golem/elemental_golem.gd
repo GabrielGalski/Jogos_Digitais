@@ -10,6 +10,7 @@ signal special_finished(sequence: int)
 signal volley_fired(element_index: int, volley_index: int)
 signal defeat_animation_finished
 
+const RUN_DIFFICULTY: Script = preload("res://scripts/game/run_difficulty.gd")
 const SFX: Script = preload("res://scripts/audio/horde_audio.gd")
 var _sfx: SFX
 
@@ -65,6 +66,7 @@ func configure(actor: Player, arena_layout: Node2D, shots: Node2D) -> void:
 
 
 func _ready() -> void:
+	max_health = RUN_DIFFICULTY.enemy_health(max_health)
 	health = max_health
 	collision_layer = 4
 	collision_mask = 0
@@ -265,7 +267,8 @@ func _jump_to(platform: int, for_special: bool) -> void:
 
 func _land() -> void:
 	position = _jump_destination
-	_sfx.queue_horde(&"golem_boss", SFX.Event.ATTACK, global_position)
+	const GAME_SFX: Script = preload("res://scripts/audio/game_sfx.gd")
+	_sfx.play_elite(GAME_SFX.STONE, global_position, 2.0, -11.0)
 	air_height = 0.0
 	sprite.position.y = 0.0
 	(get_node("BodyCollision") as CollisionShape2D).position.y = -20.0

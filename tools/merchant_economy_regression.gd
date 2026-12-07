@@ -65,9 +65,9 @@ func _run() -> void:
 	check(absf(bounds.get_center().x - screen.get_center().x) <= 1.0
 		and is_equal_approx(screen.end.y - bounds.end.y, 10.0), "Dialogue box is aligned to the bottom with the safe margin")
 	check(is_equal_approx(bounds.size.y, 88.0), "Dialogue keeps the original height")
-	check(dialogue.name_label.get_parent() == dialogue.body_text.get_parent()
+	check(dialogue.name_label.get_parent().get_parent() == dialogue.body_text.get_parent()
 		and dialogue.name_label.horizontal_alignment == HORIZONTAL_ALIGNMENT_LEFT
-		and dialogue.name_label.position.y < dialogue.body_text.position.y, "Speaker name is above the text inside the left edge of the box")
+		and dialogue.name_label.global_position.y < dialogue.body_text.global_position.y, "Speaker name is above the text inside the left edge of the box")
 	for index: int in range(12):
 		dialogue.reveal_current_line()
 		await process_frame
@@ -83,13 +83,19 @@ func _run() -> void:
 	dialogue.reveal_current_line()
 	await process_frame
 	await process_frame
-	var footer: HBoxContainer = dialogue.get("_choice_footer") as HBoxContainer
-	var exit_choice: Button = footer.get_child(0) as Button
-	check(exit_choice.text.contains("Encerrar") and exit_choice.size.x >= 72.0, "The exit choice has enough room in the footer")
-	_click(exit_choice)
+	var current_line: DialogueLine = dialogue.get("_line")
+	var choice_titles: PackedStringArray = []
+	for choice: DialogueChoice in current_line.choices:
+		choice_titles.append(choice.text)
+	check(not "Encerrar" in choice_titles and dialogue.body_text.get_parent().get_child_count() == 3,
+		"Tin's dialogue has no exit choice or separate footer")
+	var header: HBoxContainer = dialogue.name_label.get_parent() as HBoxContainer
+	var hint: Label = header.get_node("SelectHint") as Label
+	check(hint.visible and hint.text == "[E] Selecionar", "The select hint appears in the header")
+	_click(header.get_node("CloseDialogue") as Button)
 	await process_frame
 	check(not paused and reticle.visible and gameplay_cursor.visible and Input.mouse_mode == previous_mouse_mode,
-		"Clicking Encerrar restores gameplay and the gameplay cursor")
+		"Clicking the header X restores gameplay and the gameplay cursor")
 	_press_e()
 	await process_frame
 	dialogue = tin.get("_dialogue")
@@ -144,7 +150,7 @@ func _run() -> void:
 	check(replay.sequence_id == &"tin_intro_replay" and rewards.balance() == 1, "Tin's introduction is replayable without a second coin")
 	for line: DialogueLine in replay.lines:
 		check(line.event_name != &"tin_intro_delivered", "Replayed introduction never grants coins")
-	var close: Button = dialogue.name_label.get_node("CloseDialogue") as Button
+	var close: Button = dialogue.name_label.get_parent().get_node("CloseDialogue") as Button
 	_click(close)
 	await process_frame
 	check(not paused and tin.get("_dialogue") == null, "The X can close a revealing line")

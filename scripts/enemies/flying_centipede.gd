@@ -2,6 +2,7 @@ extends Node2D
 ## Flight is in the visual plane. Joints follow the distance traveled by the head.
 signal defeated
 
+const RUN_DIFFICULTY: Script = preload("res://scripts/game/run_difficulty.gd")
 const SEGMENT: Script = preload("res://scripts/enemies/flying_centipede_segment.gd")
 const CONTACTS: Script = preload("res://scripts/combat/projectile_enemy_contacts.gd")
 const ATLAS: Texture2D = preload("res://assets/enemies/flying_centipede/spritesheet.png")
@@ -50,9 +51,11 @@ var _retreat_distance: float = 0.0
 var _age: float = 0.0
 var _contact_spent: bool = false
 var _chewing: AudioStreamPlayer2D
+var _segment_max_health: float = SEGMENT.MAX_HEALTH
 
 
 func _ready() -> void:
+	_segment_max_health = RUN_DIFFICULTY.enemy_health(SEGMENT.MAX_HEALTH)
 	add_to_group(&"flying_centipedes")
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	z_index = 1
@@ -73,6 +76,7 @@ func _ready() -> void:
 	_chewing.play()
 	for index: int in range(SEGMENT_COUNT):
 		var segment: SEGMENT = SEGMENT.new()
+		segment.health = _segment_max_health
 		segment.name = "Segment_%d" % (index + 1)
 		segment.art = _new_art(1)
 		segment.add_child(segment.art)
@@ -280,7 +284,7 @@ func get_current_health() -> float:
 
 
 func get_maximum_health() -> float:
-	return SEGMENT_COUNT * SEGMENT.MAX_HEALTH
+	return SEGMENT_COUNT * _segment_max_health
 
 
 func dismiss() -> void:

@@ -33,7 +33,6 @@ static var _cursor_visibility: Dictionary[int, bool] = {}
 @onready var body_text: RichTextLabel = $Interface/SafeArea/Layout/DialogueRow/DialogueColumn/BodyOuter/BodyBlack/BodyInner/BodyMargin/Content/Text
 @onready var choices_scroll: ScrollContainer = $Interface/SafeArea/Layout/DialogueRow/DialogueColumn/BodyOuter/BodyBlack/BodyInner/BodyMargin/Content/ChoicesScroll
 @onready var choices_container: VBoxContainer = $Interface/SafeArea/Layout/DialogueRow/DialogueColumn/BodyOuter/BodyBlack/BodyInner/BodyMargin/Content/ChoicesScroll/Choices
-@onready var continue_row: HBoxContainer = $Interface/SafeArea/Layout/DialogueRow/DialogueColumn/BodyOuter/BodyBlack/BodyInner/BodyMargin/Content/ContinueRow
 @onready var voice_player: AudioStreamPlayer = $Voice
 
 var _sequence: DialogueSequence
@@ -48,8 +47,8 @@ var _punctuation_pause_remaining: float = 0.0
 var _voice_character_counter: int = 0
 var _choice_buttons: Array[Button] = []
 var _choice_indices: Array[int] = []
-var _choice_footer: HBoxContainer
 var _choice_hint: Label
+var _header: HBoxContainer
 var _body_min_height: float
 var _content: VBoxContainer
 var _inner_frame: PanelContainer
@@ -67,36 +66,45 @@ func _ready() -> void:
 		body_text.add_theme_font_size_override("bold_font_size", 20)
 		body_text.add_theme_constant_override("line_separation", 4)
 	_body_min_height = body_text.custom_minimum_size.y
+	_content = body_text.get_parent() as VBoxContainer
+	_header = HBoxContainer.new()
+	_header.name = "DialogueHeader"
+	_header.alignment = BoxContainer.ALIGNMENT_END
+	_header.add_theme_constant_override("separation", 6)
+	_content.add_child(_header)
+	_content.move_child(_header, 0)
+	name_label.reparent(_header, false)
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_label.clip_text = true
+	_choice_hint = Label.new()
+	_choice_hint.name = "SelectHint"
+	_choice_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_choice_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_choice_hint.add_theme_font_size_override("font_size", 8)
+	_choice_hint.hide()
+	_header.add_child(_choice_hint)
 	if allow_manual_close:
 		var close_button: Button = Button.new()
 		close_button.name = "CloseDialogue"
 		close_button.text = "×"
-		close_button.tooltip_text = "Encerrar [Backspace]"
 		close_button.focus_mode = Control.FOCUS_NONE
 		close_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		close_button.add_theme_font_size_override("font_size", 12)
-		close_button.add_theme_stylebox_override("normal", _choice_style(Color.TRANSPARENT))
-		close_button.add_theme_stylebox_override("hover", _choice_style(Color(0.75, 0.57, 0.83, 0.28)))
+		var close_normal: StyleBoxFlat = _choice_style(Color.TRANSPARENT)
+		close_normal.content_margin_top = 0.0
+		close_normal.content_margin_bottom = 0.0
+		var close_hover: StyleBoxFlat = close_normal.duplicate() as StyleBoxFlat
+		close_hover.bg_color = Color(0.75, 0.57, 0.83, 0.28)
+		close_button.add_theme_stylebox_override("normal", close_normal)
+		close_button.add_theme_stylebox_override("hover", close_hover)
+		close_button.add_theme_stylebox_override("pressed", close_hover)
 		close_button.pressed.connect(close_dialogue)
-		name_label.add_child(close_button)
-		close_button.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
-		close_button.offset_left = -22.0
-	_content = body_text.get_parent() as VBoxContainer
+		_header.add_child(close_button)
 	_inner_frame = _content.get_parent().get_parent() as PanelContainer
 	_speech_frame_style = _inner_frame.get_theme_stylebox("panel")
 	_choice_frame_style = _speech_frame_style.duplicate() as StyleBoxFlat
 	_choice_frame_style.content_margin_top = 1.0
 	_choice_frame_style.content_margin_bottom = 1.0
-	(continue_row.find_child("Key") as Label).text = "[E] Continuar"
-	_choice_footer = HBoxContainer.new()
-	_choice_footer.hide()
-	continue_row.get_parent().add_child(_choice_footer)
-	_choice_hint = Label.new()
-	_choice_hint.text = "↑ ↓   [E] Selecionar"
-	_choice_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_choice_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_choice_hint.add_theme_font_size_override("font_size", 10)
-	_choice_footer.add_child(_choice_hint)
 	var bar: VScrollBar = choices_scroll.get_v_scroll_bar()
 	var track: StyleBoxFlat = _choice_style(Color("#25182e"))
 	track.content_margin_left = 3.0
@@ -232,7 +240,6 @@ func _show_line(index: int) -> void:
 	_voice_character_counter = 0
 	_revealing = not _plain_text.is_empty()
 	_awaiting_choice = false
-	continue_row.hide()
 	line_started.emit(_line_index, _line)
 	if not _revealing:
 		_finish_reveal()
@@ -241,12 +248,14 @@ func _show_line(index: int) -> void:
 func _apply_speaker(speaker: DialogueSpeaker) -> void:
 	if speaker == null:
 		name_label.hide()
+		_refresh_header()
 		body_text.add_theme_color_override("default_color", DEFAULT_TEXT_COLOR)
 		voice_player.stream = null
 		return
 	name_label.text = speaker.display_name
 	name_label.add_theme_color_override("font_color", speaker.name_color if speaker.name_color.a > 0.0 else DEFAULT_NAME_COLOR)
 	name_label.visible = not speaker.display_name.is_empty()
+	_refresh_header()
 	body_text.add_theme_color_override("default_color", speaker.text_color if speaker.text_color.a > 0.0 else DEFAULT_TEXT_COLOR)
 	voice_player.stream = speaker.voice
 
@@ -276,15 +285,16 @@ func _finish_reveal() -> void:
 	if not _line.choices.is_empty():
 		_show_choices()
 	else:
-		continue_row.show()
+		_show_key_hint("[E] Continuar")
 
 
 func _show_choices() -> void:
 	_awaiting_choice = true
 	_selected_choice = 0
 	choices_scroll.show()
-	_choice_footer.show()
-	body_text.custom_minimum_size.y = 14.0
+	var body_height: float = clampf(float(body_text.get_content_height()), 14.0, 26.0)
+	body_text.custom_minimum_size.y = body_height
+	body_text.size_flags_vertical = Control.SIZE_FILL
 	_content.add_theme_constant_override("separation", 0)
 	_inner_frame.add_theme_stylebox_override("panel", _choice_frame_style)
 	choices_scroll.scroll_vertical = 0
@@ -297,8 +307,7 @@ func _show_choices() -> void:
 			continue
 		var button: Button = Button.new()
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		if not choice.in_footer:
-			button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		button.focus_mode = Control.FOCUS_NONE
 		button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		button.add_theme_font_size_override("font_size", 12)
@@ -310,13 +319,12 @@ func _show_choices() -> void:
 		for state: String in ["normal", "hover", "pressed"]:
 			var style: StyleBoxFlat = (normal if state == "normal" else hover if state == "hover" else pressed).duplicate() as StyleBoxFlat
 			style.content_margin_right = padding
+			style.content_margin_top = 0.0
+			style.content_margin_bottom = 0.0
 			button.add_theme_stylebox_override(state, style)
 		button.gui_input.connect(_choice_pointer_input.bind(_choice_buttons.size()))
 		button.pressed.connect(_click_choice.bind(_choice_buttons.size()))
-		var parent: Control = _choice_footer if choice.in_footer else choices_container
-		parent.add_child(button)
-		if choice.in_footer:
-			_choice_footer.move_child(button, 0)
+		choices_container.add_child(button)
 		if not choice.detail.is_empty():
 			var price: Label = Label.new()
 			price.text = choice.detail
@@ -335,13 +343,15 @@ func _show_choices() -> void:
 	if _choice_buttons.is_empty():
 		_awaiting_choice = false
 		choices_scroll.hide()
-		_choice_footer.hide()
-		continue_row.show()
+		_show_key_hint("[E] Continuar")
 		return
-	var rows: int = choices_container.get_child_count()
-	choices_scroll.visible = rows > 0
-	choices_scroll.custom_minimum_size.y = 17.0 if rows == 1 else 34.0
+	choices_scroll.custom_minimum_size.y = 17.0
+	choices_scroll.size_flags_vertical = Control.SIZE_FILL if _choice_buttons.size() == 1 else Control.SIZE_EXPAND_FILL
+	body_text.scroll_to_line.call_deferred(0)
+	_show_key_hint("[E] Selecionar")
 	_refresh_choices()
+	if _selected_choice > 0:
+		_scroll_to_selected_choice.call_deferred()
 
 
 func _choice_style(tint: Color) -> StyleBoxFlat:
@@ -358,7 +368,11 @@ func _move_choice(direction: int) -> void:
 	if _choice_buttons.is_empty():
 		return
 	_highlight_choice(wrapi(_selected_choice + direction, 0, _choice_buttons.size()))
-	if _choice_buttons[_selected_choice].get_parent() == choices_container:
+	_scroll_to_selected_choice()
+
+
+func _scroll_to_selected_choice() -> void:
+	if _awaiting_choice and _selected_choice < _choice_buttons.size():
 		choices_scroll.ensure_control_visible(_choice_buttons[_selected_choice])
 
 
@@ -382,8 +396,7 @@ func _refresh_choices() -> void:
 		var button: Button = _choice_buttons[index]
 		var selected: bool = index == _selected_choice
 		var choice: DialogueChoice = _line.choices[_choice_indices[index]]
-		var shortcut: String = " [Backspace]" if allow_manual_close and choice.in_footer and choice.next_line_index == END_DIALOGUE else ""
-		button.text = ("▸ " if selected else "    ") + choice.text + shortcut
+		button.text = ("▸ " if selected else "    ") + choice.text
 		button.add_theme_color_override("font_color", CHOICE_SELECTED_COLOR if selected else CHOICE_COLOR)
 		var tint: Color = Color(0.75, 0.57, 0.83, 0.28) if selected else Color.TRANSPARENT
 		for state: String in ["normal", "hover"]:
@@ -422,8 +435,10 @@ func _emit_line_event() -> void:
 
 func _clear_choices() -> void:
 	choices_scroll.hide()
-	_choice_footer.hide()
+	_choice_hint.hide()
+	_refresh_header()
 	body_text.custom_minimum_size.y = _body_min_height
+	body_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_content.add_theme_constant_override("separation", 2)
 	_inner_frame.add_theme_stylebox_override("panel", _speech_frame_style)
 	for button: Button in _choice_buttons:
@@ -431,6 +446,16 @@ func _clear_choices() -> void:
 		button.get_parent().remove_child(button)
 	_choice_buttons.clear()
 	_choice_indices.clear()
+
+
+func _show_key_hint(text: String) -> void:
+	_choice_hint.text = text
+	_choice_hint.show()
+	_refresh_header()
+
+
+func _refresh_header() -> void:
+	_header.visible = name_label.visible or _choice_hint.visible or allow_manual_close
 
 
 func _finish_dialogue() -> void:

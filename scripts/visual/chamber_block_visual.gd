@@ -9,6 +9,7 @@ const COMPLETE: int = 7
 static var _texture: Texture2D
 
 var strips: Array[PackedVector2Array] = []
+var _meshes: Dictionary[int, ArrayMesh] = {}
 var _blocked: bool = false
 var _frame: int = COMPLETE
 var _elapsed: float = 0.0
@@ -23,7 +24,12 @@ func _ready() -> void:
 
 
 func add_strip(start: Vector2, end: Vector2, depth: Vector2) -> void:
-	strips.append(PackedVector2Array([start, end, end + depth, start + depth]))
+	add_quad(start, end, end + depth, start + depth)
+
+
+func add_quad(first: Vector2, second: Vector2, third: Vector2, fourth: Vector2) -> void:
+	strips.append(PackedVector2Array([first, second, third, fourth]))
+	_meshes.clear()
 
 
 func set_blocked(blocked: bool, animate: bool = true) -> void:
@@ -65,8 +71,14 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	if _texture == null:
+	if _texture == null or strips.is_empty():
 		return
+	if not _meshes.has(_frame):
+		_meshes[_frame] = _create_mesh()
+	draw_mesh(_meshes[_frame], _texture)
+
+
+func _create_mesh() -> ArrayMesh:
 	var region: Rect2 = Rect2(14, 16 if _frame == COMPLETE else 6, 36, 32 if _frame == COMPLETE else 52)
 	var offset: Vector2 = Vector2(_frame * 64, 0)
 	var texture_size: Vector2 = _texture.get_size()
@@ -78,5 +90,19 @@ func _draw() -> void:
 		(offset + region.end) / texture_size,
 		(offset + Vector2(region.end.x, region.position.y)) / texture_size,
 	])
+	var vertices: PackedVector2Array = PackedVector2Array()
+	var coordinates: PackedVector2Array = PackedVector2Array()
+	var indices: PackedInt32Array = PackedInt32Array()
 	for strip: PackedVector2Array in strips:
-		draw_colored_polygon(strip, Color.WHITE, uvs, _texture)
+		var base: int = vertices.size()
+		vertices.append_array(strip)
+		coordinates.append_array(uvs)
+		indices.append_array(PackedInt32Array([base, base + 1, base + 2, base, base + 2, base + 3]))
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_TEX_UV] = coordinates
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh: ArrayMesh = ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, Mesh.ARRAY_FLAG_USE_2D_VERTICES)
+	return mesh

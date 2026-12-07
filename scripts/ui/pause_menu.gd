@@ -134,7 +134,11 @@ func _option(parent: VBoxContainer, label: String, action: Callable) -> Button:
 	button.custom_minimum_size = Vector2(153, 22)
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	parent.add_child(button)
-	button.pressed.connect(action)
+	const SFX: Script = preload("res://scripts/audio/game_sfx.gd")
+	button.pressed.connect(func() -> void:
+		SFX.ui_click(self)
+		action.call()
+	)
 	return button
 
 

@@ -72,6 +72,28 @@ func grant_fall_recovery(duration: float) -> void:
 	contact_invulnerability = maxf(contact_invulnerability,duration)
 
 
+func recover_from_floor_gap(safe_position: Vector2, invulnerability: float) -> void:
+	receive_fall_damage()
+	if dead:
+		return
+	if is_instance_valid(parry):
+		parry.call("cancel")
+	global_position = safe_position
+	velocity = Vector2.ZERO
+	knockback_velocity = Vector2.ZERO
+	impact_control_lock = 0.12
+	contact_slow_remaining = 0.0
+	contact_slow_factor = 1.0
+	dash_remaining = 0.0
+	dash_camera_strength = 0.0
+	body.end_roll()
+	snap_floor_height()
+	grant_fall_recovery(invulnerability)
+	var camera: Camera2D = $Camera2D
+	camera.reset_smoothing()
+	camera.force_update_scroll()
+
+
 func _apply_health_damage(amount: float, source: Node2D = null, enemy_attack: bool = false) -> bool:
 	if dead or intro_locked or mutation_invisible or amount <= 0.0:
 		return false
@@ -108,7 +130,11 @@ func _apply_health_damage(amount: float, source: Node2D = null, enemy_attack: bo
 func heal_fraction(fraction: float) -> void:
 	if dead or fraction <= 0.0:
 		return
+	var before: float = health
 	health = minf(max_health, health + max_health * fraction)
+	if health > before:
+		const SFX: Script = preload("res://scripts/audio/game_sfx.gd")
+		SFX.play(self, SFX.HEAL, -24.0, &"NoxSFX", 4200)
 	health_changed.emit(health, max_health)
 
 @export var movement_speed := 82.0

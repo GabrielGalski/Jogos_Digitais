@@ -48,34 +48,13 @@ content_margin_left = 1.0
 content_margin_top = 1.0
 content_margin_right = 1.0
 content_margin_bottom = 1.0
-bg_color = Color(0.0352941, 0.027451, 0.0431373, 0.42)
+bg_color = Color(0.15, 0.09, 0.17, 1)
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_kawct"]
 content_margin_left = 6.0
 content_margin_top = 4.0
 content_margin_right = 6.0
 content_margin_bottom = 4.0
-bg_color = Color(0.301961, 0.215686, 0.329412, 0.62)
-
-[sub_resource type="StyleBoxFlat" id="Style_white"]
-content_margin_left = 1.0
-content_margin_top = 1.0
-content_margin_right = 1.0
-content_margin_bottom = 1.0
-bg_color = Color(0.964706, 0.929412, 0.956863, 1)
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_g0nto"]
-content_margin_left = 1.0
-content_margin_top = 1.0
-content_margin_right = 1.0
-content_margin_bottom = 1.0
-bg_color = Color(0.0352941, 0.027451, 0.0431373, 1)
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_rwo0i"]
-content_margin_left = 6.0
-content_margin_top = 1.0
-content_margin_right = 6.0
-content_margin_bottom = 1.0
 bg_color = Color(0.301961, 0.215686, 0.329412, 1)
 
 [node name="DialogueBox" type="CanvasLayer" unique_id=480721311]
@@ -180,34 +159,5 @@ horizontal_scroll_mode = 0
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 0
-
-[node name="ContinueRow" type="HBoxContainer" parent="Interface/SafeArea/Layout/DialogueRow/DialogueColumn/BodyOuter/BodyBlack/BodyInner/BodyMargin/Content" unique_id=262559927]
-custom_minimum_size = Vector2(0, 12)
-layout_mode = 2
-theme_override_constants/separation = 0
-alignment = 2
-
-[node name="ContinueOuter" type="PanelContainer" parent="Interface/SafeArea/Layout/DialogueRow/DialogueColumn/BodyOuter/BodyBlack/BodyInner/BodyMargin/Content/ContinueRow" unique_id=1782366618]
-custom_minimum_size = Vector2(12, 10)
-layout_mode = 2
-theme_override_styles/panel = SubResource("Style_white")
-
-[node name="ContinueBlack" type="PanelContainer" parent="Interface/SafeArea/Layout/DialogueRow/DialogueColumn/BodyOuter/BodyBlack/BodyInner/BodyMargin/Content/ContinueRow/ContinueOuter" unique_id=1919401480]
-layout_mode = 2
-theme_override_styles/panel = SubResource("StyleBoxFlat_g0nto")
-
-[node name="ContinueInner" type="PanelContainer" parent="Interface/SafeArea/Layout/DialogueRow/DialogueColumn/BodyOuter/BodyBlack/BodyInner/BodyMargin/Content/ContinueRow/ContinueOuter/ContinueBlack" unique_id=393587130]
-layout_mode = 2
-theme_override_styles/panel = SubResource("StyleBoxFlat_rwo0i")
-
-[node name="Key" type="Label" parent="Interface/SafeArea/Layout/DialogueRow/DialogueColumn/BodyOuter/BodyBlack/BodyInner/BodyMargin/Content/ContinueRow/ContinueOuter/ContinueBlack/ContinueInner" unique_id=680953714]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.964706, 0.929412, 0.956863, 1)
-theme_override_colors/font_outline_color = Color(0.0352941, 0.027451, 0.0431373, 1)
-theme_override_constants/outline_size = 1
-theme_override_font_sizes/font_size = 9
-text = "E"
-horizontal_alignment = 1
-vertical_alignment = 1
 
 [node name="Voice" type="AudioStreamPlayer" parent="." unique_id=1559862074]

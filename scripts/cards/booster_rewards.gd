@@ -2,6 +2,7 @@ extends Node
 ## Collection and unopened boosters shared by the maps and retry scenes.
 
 const CATALOG: Script = preload("res://scripts/cards/card_effect_catalog.gd")
+const VAMPIRE_CYCLE: Script = preload("res://scripts/game/vampire_cycle.gd")
 const VIEWER: PackedScene = preload("res://scenes/cards/booster_viewer.tscn")
 const TABLE: Script = preload("res://scripts/pack_opening/booster_table.gd")
 const REPEAT_DECAY: float = 0.45
@@ -81,9 +82,17 @@ func has_progress(id: StringName) -> bool:
 
 
 func mark_progress(id: StringName) -> void:
-	if not has_progress(id):
+	set_progress(id, true)
+
+
+func set_progress(id: StringName, enabled: bool) -> void:
+	if has_progress(id) == enabled:
+		return
+	if enabled:
 		_progress[id] = true
-		progress_changed.emit()
+	else:
+		_progress.erase(id)
+	progress_changed.emit()
 
 
 func complete_boss(id: StringName, volume: int) -> void:
@@ -92,6 +101,20 @@ func complete_boss(id: StringName, volume: int) -> void:
 	mark_progress(id)
 	queue_pack(volume, CATALOG.BOSS_PACK_COUNT)
 	award_combat(String(id), true)
+
+
+func finish_vampire_round() -> void:
+	if not has_progress(VAMPIRE_CYCLE.DEFEATED):
+		return
+	for id: String in VAMPIRE_CYCLE.ALTARS:
+		_pedestals.erase(id)
+	for flag: StringName in [VAMPIRE_CYCLE.DEFEATED, VAMPIRE_CYCLE.REWARD_VISITED,
+			VAMPIRE_CYCLE.FINAL_OPEN_SEEN, VAMPIRE_CYCLE.GUIDE_FINISHED]:
+		_progress.erase(flag)
+	var awarded: Dictionary = _wallet.get("victories", {})
+	awarded.erase(String(VAMPIRE_CYCLE.DEFEATED))
+	_progress[VAMPIRE_CYCLE.RETURN_NOTICE] = true
+	progress_changed.emit()
 
 
 func balance() -> int:
@@ -103,12 +126,16 @@ func wallet_visible() -> bool:
 
 
 func owns(card: CardDefinition) -> bool:
+	return card_count(card) > 0
+
+
+func card_count(card: CardDefinition) -> int:
 	if card == null:
-		return false
+		return 0
 	var count_id: StringName = card.card_id
 	if CATALOG.alias(card) == &"M01":
 		count_id = CATALOG.MANIFESTATIONS[0].card.card_id
-	return count(count_id) > 0
+	return count(count_id)
 
 
 func _change_balance(wallet: Dictionary, delta: int) -> void:
@@ -255,6 +282,11 @@ func pedestal_cleared(id: String) -> bool:
 	return _pedestals.has(id)
 
 
+func pedestal_first_clear_msec(id: String) -> int:
+	var entry: Dictionary = _pedestals.get(id, {})
+	return int(entry.get("first_cleared_at_unix_msec", 0))
+
+
 func _unix_msec() -> int:
 	return int(Time.get_unix_time_from_system() * 1000.0)
 
@@ -268,7 +300,8 @@ func record_pedestal_victory(id: String, cooldown_seconds: int, volume: int = 0,
 		var pack: Dictionary = _make_pack(volume if volume > 0 else _roll_starter_volume())
 		pack["source"] = id
 		_pending.append(pack)
-	_pedestals[id] = {"respawn_at_unix_msec": now + cooldown_seconds * 1000}
+	_pedestals[id] = {"respawn_at_unix_msec": now + cooldown_seconds * 1000,
+		"first_cleared_at_unix_msec": int(previous.get("first_cleared_at_unix_msec", now if previous.is_empty() else 0))}
 	progress_changed.emit()
 	return true
 
@@ -423,12 +456,13 @@ func open_pending(player: Player, pack_id: String = "", on_closed: Callable = Ca
 		layer.tree_exiting.connect(on_closed, CONNECT_ONE_SHOT | CONNECT_DEFERRED)
 	tree.current_scene.add_child(layer)
 	var viewer: BoosterViewer = VIEWER.instantiate() as BoosterViewer
+	viewer.show_close_button = not pack_id.is_empty()
 	layer.add_child(viewer)
 	viewer.viewer_closed.connect(layer.queue_free, CONNECT_ONE_SHOT)
 	var reward_id: String = pack.id
 	viewer.booster_opened.connect(func(_preview: Array[CardDefinition]) -> void: claim_table_pack(reward_id), CONNECT_ONE_SHOT)
 	tree.paused = true
-	viewer.open_pack(volume, cards)
+	viewer.open_pack(volume, cards, card_count)
 	return true
 
 

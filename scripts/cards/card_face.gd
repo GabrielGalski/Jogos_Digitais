@@ -24,10 +24,16 @@ const MODELS: Array[Texture2D] = [
 	preload("res://assets/cards/base/new_models/base_mutacao.png"),
 ]
 const ASPECT_NAMES: Array[String] = ["Manifestação", "Infusão", "Mutação"]
+const ASPECT_COLORS: Array[Color] = [Color("#F3A15B"), Color("#C69AF2"), Color("#66C9BD")]
+const ASPECT_ICONS: Array[Texture2D] = [
+	preload("res://assets/cards/base/aspects/manifestacao.png"),
+	preload("res://assets/cards/base/aspects/infusao.png"),
+	preload("res://assets/cards/base/aspects/mutacao.png"),
+]
+const WRAP_FLAGS: int = TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE
 
 static var _body_textures: Array[Texture2D] = []
 static var _matte_textures: Array[Texture2D] = []
-static var _symbols: Array[Texture2D] = []
 static var _outline_mask: ImageTexture
 static var _halo_texture: ImageTexture
 static var _title_font: FontFile
@@ -40,25 +46,31 @@ var _rim: Line2D
 var _symbol: Sprite2D
 var _title: Label
 var _description: Label
+var _rarity: Label
+var _rarity_tint: Color
 var _aspect: Label
 var _back: Panel
+var _copy_count: Label
+var _repeat_hint: bool = false
+var definition: CardDefinition
 
 
 func configure(card: CardDefinition, roomier_text: bool = false) -> void:
+	definition = card
 	_prepare_assets()
 	if _title == null:
 		_build_face()
 
 	var kind: int = card.get_kind()
 	var rim_color: Color = MATTE_PURPLE
-	var aspect_color: Color = Color("#bca2d1")
+	_rarity.text = "Normal"
 	match card.rarity:
 		CardDefinition.Rarity.RARE:
 			rim_color = RARE_PURPLE
-			aspect_color = Color("#ceb2f6")
+			_rarity.text = "Rara"
 		CardDefinition.Rarity.LEGENDARY:
 			rim_color = LEGENDARY_PINK
-			aspect_color = Color("#ffb2da")
+			_rarity.text = "Lendária"
 	var emissive: bool = card.rarity >= CardDefinition.Rarity.RARE
 	texture = _body_textures[kind] if emissive else _matte_textures[kind]
 	_shadow.texture = texture
@@ -68,22 +80,76 @@ func configure(card: CardDefinition, roomier_text: bool = false) -> void:
 	_halo.modulate = Color(rim_color, 0.55 if card.rarity == CardDefinition.Rarity.LEGENDARY else 0.47)
 
 	_rim.default_color = rim_color
-	_symbol.texture = _symbols[kind]
-	_title.text = card.display_name
-	_description.text = card.description
-	var title_width: float = 188.0 if roomier_text else 178.0
-	var description_width: float = 182.0 if roomier_text else 168.0
-	_title.position.x = offset.x + (SOURCE_SIZE.x - title_width) * 0.5
-	_title.size.x = title_width
-	_description.position.x = offset.x + (SOURCE_SIZE.x - description_width) * 0.5
-	_description.size.x = description_width
-	var title_height: float = _title_font.get_multiline_string_size(card.display_name,
-		HORIZONTAL_ALIGNMENT_CENTER, title_width, TITLE_SIZE).y
-	_description.position.y = _title.position.y + title_height + 10.0
-	_description.size.y = minf(182.0, _aspect.position.y - _description.position.y - 6.0) if roomier_text else 160.0
+	_symbol.texture = ASPECT_ICONS[kind]
+	_rarity_tint = rim_color
+	_rarity.modulate = rim_color
+	_layout_text(card, roomier_text)
 	_aspect.text = ASPECT_NAMES[kind]
-	_aspect.add_theme_color_override("font_color", aspect_color)
+	_aspect.add_theme_color_override("font_color", ASPECT_COLORS[kind])
 	set_face_down(false)
+
+
+func set_copy_count(count: int, repeated: bool = false) -> void:
+	_repeat_hint = repeated
+	if _copy_count == null:
+		if count < 2:
+			return
+		_copy_count = _make_label("CopyCount", Rect2(), _title_font, 28)
+		_copy_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_copy_count.add_theme_color_override("font_outline_color", Color("#211624"))
+		_copy_count.add_theme_constant_override("outline_size", 3)
+	_copy_count.text = "×%d" % count if count >= 2 else ""
+	_copy_count.visible = count >= 2 and not is_face_down()
+	_copy_count.tooltip_text = "Já no fichário" if repeated else ""
+	_copy_count.mouse_filter = Control.MOUSE_FILTER_PASS if repeated else Control.MOUSE_FILTER_IGNORE
+	_copy_count.add_theme_color_override("font_color", Color("#f4cb81") if repeated else Color("#e9d9ee"))
+	if _copy_count.visible:
+		var font_size: int = 28
+		var width: float = _title_font.get_string_size(_copy_count.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		while width > 65.0 and font_size > 8:
+			font_size -= 1
+			width = _title_font.get_string_size(_copy_count.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		_copy_count.add_theme_font_size_override("font_size", font_size)
+		_copy_count.size = Vector2(ceilf(width) + 2.0, 34.0)
+		_copy_count.position = ART_BOUNDS.size * 0.5 - _copy_count.size - Vector2(12.0, 11.0)
+
+
+func is_repeat_marked() -> bool:
+	return _repeat_hint
+
+
+func _layout_text(card: CardDefinition, roomier: bool) -> void:
+	var title_width: float = 180.0 if roomier else 174.0
+	var description_width: float = 178.0 if roomier else 168.0
+	var title_height: float = _fit_text(_title, card.display_name, _title_font, title_width, TITLE_SIZE, 15, 52)
+	_description.position.y = _title.position.y + title_height + 9.0
+	var available: float = _aspect.position.y - _description.position.y - 45.0
+	var description_height: float = _fit_text(_description, card.description, _text_font, description_width, 16, 11, available)
+	_rarity.position.y = _description.position.y + description_height + 9.0
+
+
+func _fit_text(label: Label, value: String, font: Font, width: float, initial: int, minimum: int, max_height: float) -> float:
+	label.text = value
+	label.position.x = offset.x + (SOURCE_SIZE.x - width) * 0.5
+	var height: float = max_height
+	for font_size: int in range(initial, minimum - 1, -1):
+		label.add_theme_font_size_override("font_size", font_size)
+		var measured: Vector2 = font.get_multiline_string_size(value, label.horizontal_alignment, width, font_size, -1, WRAP_FLAGS)
+		var lines: int = maxi(1, roundi(measured.y / font.get_height(font_size)))
+		height = ceilf(measured.y + (lines - 1) * label.get_theme_constant("line_spacing")) + 2.0
+		if height <= max_height and measured.x <= width:
+			break
+	label.size = Vector2(width, minf(height, max_height))
+	return label.size.y
+
+
+func _process(_delta: float) -> void:
+	if _rarity == null:
+		set_process(false)
+		return
+	var phase: float = Time.get_ticks_msec() * 0.00018
+	var sweep: float = pow(0.5 + 0.5 * sin(phase * TAU), 10.0)
+	_rarity.modulate = _rarity_tint.lerp(Color.WHITE, sweep * 0.55)
 
 
 func set_face_down(face_down: bool) -> void:
@@ -96,7 +162,11 @@ func set_face_down(face_down: bool) -> void:
 	_symbol.get_parent().visible = not face_down
 	_title.visible = not face_down
 	_description.visible = not face_down
+	_rarity.visible = not face_down
 	_aspect.visible = not face_down
+	if _copy_count != null:
+		_copy_count.visible = not face_down and not _copy_count.text.is_empty()
+	set_process(not face_down and material != null)
 
 
 func is_face_down() -> bool:
@@ -167,6 +237,8 @@ func _build_face() -> void:
 	_description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_description.add_theme_color_override("font_color", Color("#f1e9f3"))
 	_description.add_theme_constant_override("line_spacing", 1)
+	_rarity = _make_label("Rarity", Rect2(20.0, 0.0, 168.0, 23.0), _title_font, 16)
+	_rarity.add_theme_color_override("font_color", Color.WHITE)
 	_aspect = _make_label("Aspect", Rect2(20.0, 249.0 + BODY_EXTENSION, 168.0, 23.0), _text_font, 15)
 
 
@@ -194,6 +266,7 @@ func _build_aspect_badge() -> void:
 
 	_symbol = Sprite2D.new()
 	_symbol.name = "Symbol"
+	_symbol.scale = Vector2.ONE * 0.86
 	badge.add_child(_symbol)
 
 
@@ -229,7 +302,6 @@ static func _prepare_assets() -> void:
 		BODY_INSERT_ROW + FRAME_PADDING.y))
 	for model: Texture2D in MODELS:
 		var image: Image = model.get_image()
-		_symbols.append(ImageTexture.create_from_image(_extract_symbol(image)))
 		_restore_footer(image)
 		image = _extend_body(image, BODY_INSERT_ROW)
 		_body_textures.append(ImageTexture.create_from_image(image))
@@ -238,17 +310,6 @@ static func _prepare_assets() -> void:
 				if frame_mask.get_pixel(x, y).r > 0.5:
 					image.set_pixel(x, y, MATTE_PURPLE)
 		_matte_textures.append(ImageTexture.create_from_image(image))
-
-
-static func _extract_symbol(model: Image) -> Image:
-	var symbol: Image = model.get_region(ASPECT_REGION)
-	var center: Vector2 = Vector2(ASPECT_REGION.size) * 0.5
-	for y: int in symbol.get_height():
-		for x: int in symbol.get_width():
-			var distance: Vector2 = (Vector2(x + 0.5, y + 0.5) - center).abs()
-			if distance.x + distance.y > center.x - 3.0 or symbol.get_pixel(x, y) == FACE_COLOR:
-				symbol.set_pixel(x, y, Color.TRANSPARENT)
-	return symbol
 
 
 static func _restore_footer(image: Image) -> void:

@@ -4,6 +4,7 @@ signal died(enemy: Node2D)
 signal consumed(enemy: Node2D)
 signal damaged(amount: float, remaining_health: float)
 
+const RUN_DIFFICULTY: Script = preload("res://scripts/game/run_difficulty.gd")
 const FRAMES: Array[Texture2D] = [
 	preload("res://assets/enemies/spirit/normal/spirit_ghost_move_01.png"),
 	preload("res://assets/enemies/spirit/normal/spirit_ghost_move_02.png"),
@@ -58,7 +59,7 @@ func _ready() -> void:
 
 func apply_profile(profile: Resource, stage: int, initialize_health: bool = false) -> void:
 	difficulty_stage = clampi(stage, 0, 3)
-	max_resistance = float(profile.call("health"))
+	max_resistance = RUN_DIFFICULTY.enemy_health(float(profile.call("health")))
 	if initialize_health:
 		resistance = max_resistance
 	movement_speed = float(profile.call("speed", difficulty_stage))
@@ -69,8 +70,9 @@ func apply_profile(profile: Resource, stage: int, initialize_health: bool = fals
 func _process(delta: float) -> void:
 	if not is_in_group(&"immobilized_enemies"):
 		_age += delta
-	_flash = maxf(0.0, _flash - delta * 9.0)
-	(_sprite.material as ShaderMaterial).set_shader_parameter(&"flash_amount", _flash)
+	if _flash > 0.0:
+		_flash = maxf(0.0, _flash - delta * 9.0)
+		(_sprite.material as ShaderMaterial).set_shader_parameter(&"flash_amount", _flash)
 	_sprite.texture = FRAMES[posmod(int((_age + phase) * (8.0 + difficulty_stage)), FRAMES.size())]
 	if absf(velocity.x) > 1.0:
 		_sprite.flip_h = velocity.x < 0.0

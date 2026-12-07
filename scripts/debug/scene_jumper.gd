@@ -9,7 +9,8 @@ const VAMPIRE_SCENE: String = "res://scenes/bosses/vampire_arena.tscn"
 var _swapping: bool = false
 
 
-func travel_to_scene(source: Node, destination: String, subject: Player = null) -> bool:
+func travel_to_scene(source: Node, destination: String, subject: Player = null,
+		before_arrival: Callable = Callable()) -> bool:
 	if _swapping or not is_instance_valid(source) or not ResourceLoader.exists(destination, "PackedScene"):
 		return false
 	var packed: PackedScene = load(destination) as PackedScene
@@ -28,6 +29,12 @@ func travel_to_scene(source: Node, destination: String, subject: Player = null) 
 	if outgoing == null or (source != outgoing and not outgoing.is_ancestor_of(source)):
 		outgoing = source
 	var parent: Node = outgoing.get_parent()
+	if parent == null:
+		next_scene.free()
+		_swapping = false
+		return false
+	if before_arrival.is_valid():
+		before_arrival.call()
 	# Exit the old scene first so defeat/modal cleanup cannot pause the new scene.
 	parent.remove_child(outgoing)
 	get_tree().paused = false

@@ -2,6 +2,7 @@ extends Node2D
 ## A floating miniboss. Warm rings announce a volley of three broken sound waves.
 signal defeated
 
+const RUN_DIFFICULTY: Script = preload("res://scripts/game/run_difficulty.gd")
 const ATLAS: Texture2D = preload("res://assets/enemies/bone_bell/spritesheet.png")
 const FLASH: Shader = preload("res://shaders/white_damage_flash.gdshader")
 const CHIME: AudioStream = preload("res://assets/enemies/bone_bell/chime.wav")
@@ -35,6 +36,7 @@ var player: Player
 var sfx: SFX
 var horde_members: Array[Node2D] = []
 var health: float = MAX_HEALTH
+var _max_health: float = MAX_HEALTH
 var last_hit_direction: Vector2 = Vector2.DOWN
 var phase: Phase = Phase.HOVER
 var art: Sprite2D
@@ -53,6 +55,8 @@ var _previous_subject: Vector2
 
 
 func _ready() -> void:
+	_max_health = RUN_DIFFICULTY.enemy_health(MAX_HEALTH)
+	health = _max_health
 	add_to_group(&"enemy_bodies")
 	add_to_group(&"bone_bells")
 	set_meta(&"is_boss", true)
@@ -86,7 +90,7 @@ func is_alive() -> bool:
 
 
 func get_maximum_health() -> float:
-	return MAX_HEALTH
+	return _max_health
 
 
 func get_current_health() -> float:

@@ -324,6 +324,8 @@ func _on_enemy_eliminated(at: Vector2) -> void:
 
 
 func _queue_golem_blast(attack: CardAttack, at: Vector2, depth: int) -> void:
+	const SFX: Script = preload("res://scripts/audio/game_sfx.gd")
+	SFX.play(self, SFX.STONE, -24.0, &"WeaponSFX", 220)
 	visual(&"blast", at, 0.4, attack.explosion_radius)
 	blasts.append({"attack": attack, "at": at, "depth": depth, "impact_time": _blast_elapsed + GOLEM_IMPACT_DELAY})
 

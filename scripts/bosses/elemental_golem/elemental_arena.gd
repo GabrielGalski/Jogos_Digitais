@@ -168,25 +168,7 @@ func _physics_process(_delta: float) -> void:
 
 
 func _recover_from_void() -> void:
-	player.receive_fall_damage()
-	# An empty final block uses the regular defeat flow; living players stay in battle.
-	if player.dead: return
-	if is_instance_valid(player.parry): player.parry.call("cancel")
-	player.position = last_safe_position
-	player.velocity = Vector2.ZERO
-	player.knockback_velocity = Vector2.ZERO
-	player.impact_control_lock = 0.12
-	player.contact_slow_remaining = 0.0
-	player.contact_slow_factor = 1.0
-	player.dash_remaining = 0.0
-	player.dash_camera_strength = 0.0
-	player.body.end_roll()
-	player.snap_floor_height()
-	player.reset_physics_interpolation()
-	player.grant_fall_recovery(fall_invulnerability_duration)
-	var camera: Camera2D = player.get_node("Camera2D") as Camera2D
-	camera.reset_smoothing()
-	camera.force_update_scroll()
+	player.recover_from_floor_gap(to_global(last_safe_position), fall_invulnerability_duration)
 
 
 func _on_boss_health(current: float, maximum: float) -> void:
