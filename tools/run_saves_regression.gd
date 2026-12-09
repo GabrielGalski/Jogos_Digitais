@@ -76,6 +76,7 @@ func _write_run() -> void:
 		var survivor: Node2D = encounter.call("_create_spirit", player.position + Vector2(90 + index * 20, 32), Rect2(), 0)
 		survivors.append(survivor)
 	encounter.set("phase", HORDE.Phase.ACTIVE)
+	encounter.set("_elapsed", float(encounter.get("profile").get("open_world_minimum_duration")))
 	encounter.set("defeated_count", encounter.get("kill_target") - 1)
 	var last_target: Node2D = encounter.call("_create_spirit", player.position + Vector2(64, 32), Rect2(), 0)
 	last_target.call("take_damage", last_target.call("get_current_health"))
@@ -143,7 +144,8 @@ func _verify_reload() -> void:
 	var player: Player = world.get_node("Nox") as Player
 	var gate: Node = world.get("_arrival_gate")
 	_check(gate != null and player.position.is_equal_approx(gate.call("spawn_position")), "Loading starts at the arrival portal")
-	_check(player.health == 43.0, "Player health survives restarting the application")
+	_check(float(record.player.health) == 43.0, "The save records the player's last health")
+	_check(player.health == 100.0 and player.max_health == 100.0, "Loading the world entrance restores full health")
 	var saved_balance: int = int(record.rewards.wallet.balance)
 	_check(saved_balance >= 4 and saved_balance <= 7 and _rewards.call("balance") == saved_balance
 		and _rewards.call("merchant_introduced", &"tin"), "Coins and merchant state survive, including a possible horde reward")

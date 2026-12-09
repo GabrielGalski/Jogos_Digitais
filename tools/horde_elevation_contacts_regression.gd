@@ -76,7 +76,25 @@ func _run() -> void:
 	effects.camera_feedback_enabled = false
 	effects.explosion_visuals_enabled = false
 	var space: PhysicsDirectSpaceState2D = world.get_world_2d().direct_space_state
+	# The north fence is painted above its ground-plane collider.
+	player.position = Vector2(652, 204)
+	player.snap_floor_height()
+	var northern: ENEMY = spawn("goblin", CATALOG.TYPES.goblin.bodies[0], Vector2(700, 204))
+	northern.set_physics_process(false)
+	await physics_frame
+	var north_center: Vector2 = CONTACTS.damage_center(northern)
+	check(player.floor_height == 56.0, "Northern firing position is on the castle terrace")
+	for model: ProceduralManifestationModel in CONTROLLER.MODELS:
+		shoot(northern, model, north_center - Vector2(48, 0), Vector2.RIGHT)
+	var no_exclusions: Array[RID] = []
+	check(not CONTACTS.terrain_ray(self, space, north_center, north_center - Vector2(0, 90),
+		1, no_exclusions, Vector2.ZERO, -player.floor_visual_offset()).is_empty(), "Shots toward the visible north fence still hit terrain")
+	northern.free()
+	player.position = Vector2(1550, 1400)
+	player.snap_floor_height()
 	for point: Vector2 in [Vector2(1600, 1400), Vector2(1600, 880), Vector2(1384, 1120)]:
+		player.position = point - Vector2(48, 0)
+		player.snap_floor_height()
 		for species: String in CATALOG.TYPES:
 			for variant: Array in CATALOG.TYPES[species].bodies:
 				var actor: ENEMY = spawn(species, variant, point)

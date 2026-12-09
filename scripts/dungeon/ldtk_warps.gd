@@ -76,10 +76,8 @@ func height_at(world_feet: Vector2) -> float:
 static func resolve(current_map: String, config: Dictionary) -> Dictionary:
 	var scene_path: String = str(config.get("TargetScene", "")).strip_edges()
 	if not scene_path.is_empty():
-		scene_path = scene_path.simplify_path()
-		var project_root: String = ProjectSettings.globalize_path("res://").simplify_path().trim_suffix("/") + "/"
-		var absolute_scene: String = ProjectSettings.globalize_path(scene_path).simplify_path()
-		if not scene_path.begins_with("res://") or not absolute_scene.begins_with(project_root) or scene_path.get_extension().to_lower() != "tscn":
+		scene_path = _project_resource_path(scene_path, "tscn")
+		if scene_path.is_empty():
 			return {"ok": false, "error": "Cena deve ser um .tscn dentro do projeto."}
 		if not ResourceLoader.exists(scene_path, "PackedScene"):
 			return {"ok": false, "error": "Cena de destino nao encontrada."}
@@ -91,10 +89,8 @@ static func resolve(current_map: String, config: Dictionary) -> Dictionary:
 		if path.is_absolute_path() or path.contains(":"):
 			return {"ok":false,"error":"Mapa deve estar dentro do projeto."}
 		path = current_map.get_base_dir().path_join(path)
-	path = path.simplify_path()
-	var root_path: String = ProjectSettings.globalize_path("res://").simplify_path().trim_suffix("/") + "/"
-	var absolute: String = ProjectSettings.globalize_path(path).simplify_path()
-	if not absolute.begins_with(root_path) or path.get_extension().to_lower() != "ldtk":
+	path = _project_resource_path(path, "ldtk")
+	if path.is_empty():
 		return {"ok":false,"error":"Caminho de mapa invalido."}
 	var file: FileAccess = FileAccess.open(path,FileAccess.READ)
 	if file == null:
@@ -144,3 +140,15 @@ static func resolve(current_map: String, config: Dictionary) -> Dictionary:
 			return {"ok":false,"error":"Warp de destino precisa estar sobre o piso."}
 		return {"ok":true,"map_path":path,"level_name":str(level.identifier),"arrival_warp":str(matches[0].WarpId),"spawn":spawn}
 	return {"ok":false,"error":"Sala de destino nao encontrada."}
+
+
+static func _project_resource_path(path: String, extension: String) -> String:
+	if not path.begins_with("res://"):
+		return ""
+	# Exported resources live in the PCK and may have no absolute filesystem path.
+	var relative_path: String = path.trim_prefix("res://").replace("\\", "/").simplify_path()
+	if relative_path.is_absolute_path() or relative_path.contains(":") or ".." in relative_path.split("/"):
+		return ""
+	if relative_path.get_extension().to_lower() != extension:
+		return ""
+	return "res://" + relative_path

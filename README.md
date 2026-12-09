@@ -21,4 +21,16 @@ A identidade visual combina pixel art, cenários em vinho e roxo escuro e podere
 - [TDD — estrutura técnica](docs/TDD.md)
 - [Guia — trabalho no projeto e mapas LDtk](docs/GUIA.md)
 
+## Builds de distribuição
+
+Use o Godot 4.7.1 com os templates da mesma versão. Os [presets de exportação](export_presets.cfg) geram Windows x86-64, Linux x86-64 e WebGL 2 em `builds/`.
+
+| Destino | Preset | Arquivo de entrada |
+| --- | --- | --- |
+| Windows | `Windows x86_64` | `builds/windows/Monster Booster.exe` |
+| Ubuntu 26.04 para PC de 64 bits | `Linux x86_64` | `builds/linux/Monster Booster.x86_64` |
+| itch.io | `Web itch.io` | `builds/web/index.html` |
+
+Nos builds de desktop, distribua o executável junto do `Monster Booster.pck` da mesma exportação. Um `.tar.gz` preserva a permissão de execução no Linux. Para o itch.io, compacte os arquivos gerados em `builds/web/` com `index.html` na raiz do ZIP e configure o projeto como HTML5. Teste o build Web via HTTP local antes de usar a prévia do itch.io.
+
 Projeto de Gabriel Galski Machado.

@@ -6,6 +6,7 @@ signal native_blast
 signal split_reached(at: Vector2, direction: Vector2, lifetime: float)
 const CONTACTS: Script = preload("res://scripts/combat/projectile_enemy_contacts.gd")
 const VISUAL: Script = preload("res://scripts/visual/weapons/procedural_projectile_visual.gd")
+const NO_EXCLUSIONS: Array[RID] = []
 
 var model: ProceduralManifestationModel
 var attack: CardAttack
@@ -31,6 +32,7 @@ var _homing_target: Node2D
 var _homing_acquired: bool = false
 var _reflected: bool = false
 var _flight_speed: float
+var _ground_offset: Vector2
 
 
 func _ready() -> void:
@@ -46,6 +48,8 @@ func configure(definition: ProceduralManifestationModel, snapshot: CardAttack, c
 	attack = snapshot
 	effects = combat
 	shooter = caster
+	if caster is Player:
+		_ground_offset = -(caster as Player).floor_visual_offset()
 	direction = aim.normalized() if not aim.is_zero_approx() else Vector2.RIGHT
 	remaining = attack.projectile_lifetime
 	_flight_speed = attack.projectile_speed
@@ -102,7 +106,7 @@ func _physics_process(delta: float) -> void:
 	# Continue through the unused portion of the same physics step after a hit.
 	while not finished and not is_queued_for_deletion():
 		var contact: Dictionary = CONTACTS.sweep(get_tree(), get_world_2d().direct_space_state,
-			global_position, endpoint, 5, _collision_radius, exclusions, _passed_enemies)
+			global_position, endpoint, 5, _collision_radius, exclusions, _passed_enemies, _ground_offset)
 		if contact.is_empty():
 			global_position = endpoint
 			_distance_before_split -= travel
@@ -173,7 +177,7 @@ func _steer_toward_enemy(delta: float) -> void:
 			var distance: float = global_position.distance_squared_to(point)
 			if distance >= best:
 				continue
-			if CONTACTS.terrain_ray(get_tree(), get_world_2d().direct_space_state, global_position, point, 1, exclusions).is_empty():
+			if CONTACTS.terrain_ray(get_tree(), get_world_2d().direct_space_state, global_position, point, 1, exclusions, Vector2.ZERO, _ground_offset).is_empty():
 				best = distance
 				_homing_target = enemy
 	if not is_instance_valid(_homing_target) or not _valid_enemy(_homing_target):
@@ -234,7 +238,7 @@ func _blast(body: Node2D) -> void:
 		if center.distance_to(global_position) > model.blast_radius:
 			continue
 		if attack.infusion_effect == InfusionCard.GARGOYLE:
-			if not CONTACTS.terrain_ray(get_tree(), get_world_2d().direct_space_state, global_position - direction * 0.6, center, 1).is_empty():
+			if not CONTACTS.terrain_ray(get_tree(), get_world_2d().direct_space_state, global_position - direction * 0.6, center, 1, NO_EXCLUSIONS, Vector2.ZERO, _ground_offset).is_empty():
 				continue
 		_passed_enemies[enemy.get_instance_id()] = true
 		var outward: Vector2 = global_position.direction_to(center)

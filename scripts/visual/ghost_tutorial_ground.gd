@@ -5,7 +5,7 @@ const FAR: Texture2D = preload("res://assets/tiles/clouds/clouds_far.png")
 const NEAR: Texture2D = preload("res://assets/tiles/clouds/clouds_near.png")
 const SOIL_ATLAS: Texture2D = preload("res://assets/tiles/floor/floor_tileset2.png")
 const SOIL: ShaderMaterial = preload("res://resources/visual/tutorial_soil_clouds.tres")
-const AUTHORED_INTERIOR: Vector2i = Vector2i(2, 2)
+const AUTHORED_INTERIORS: Array[Vector2i] = [Vector2i(2, 2), Vector2i(3, 3)]
 
 var _material: ShaderMaterial
 var _elapsed: float = 0.0
@@ -37,7 +37,7 @@ func configure(map_root: Node2D, authored_atlas: Texture2D) -> void:
 		interior.collision_enabled = false
 		interior.navigation_enabled = false
 		for cell: Vector2i in original.get_used_cells():
-			if original.get_cell_atlas_coords(cell) != AUTHORED_INTERIOR:
+			if original.get_cell_atlas_coords(cell) not in AUTHORED_INTERIORS:
 				continue
 			var source: TileSetAtlasSource = original.tile_set.get_source(original.get_cell_source_id(cell)) as TileSetAtlasSource
 			if source == null or source.texture != authored_atlas:

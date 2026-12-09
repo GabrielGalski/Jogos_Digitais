@@ -4,6 +4,7 @@ const HORDE_HUD: Script = preload("res://scripts/ui/horde_progress_hud.gd")
 const EXCHANGE: Texture2D = preload("res://assets/UI/changers/change.png")
 const COLLECTION: Texture2D = preload("res://assets/UI/changers/change2.png")
 const FONT: Font = preload("res://assets/font/determination.ttf")
+const CONTROL_HINTS: PackedScene = preload("res://scenes/ui/control_hints.tscn")
 const HORDE_BOTTOM_MARGIN: float = 17.0
 
 var _player: Player = null
@@ -26,6 +27,7 @@ func bind_hordes(encounters: Array[Node2D]) -> void:
 
 
 func show_world_shortcuts() -> void:
+	$Interface.add_child(CONTROL_HINTS.instantiate())
 	var column: VBoxContainer = $Interface/SafeArea/Column
 	var header: HBoxContainer = HBoxContainer.new()
 	header.name = "WorldHeader"

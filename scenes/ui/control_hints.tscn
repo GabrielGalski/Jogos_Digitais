@@ -1,0 +1,35 @@
+[gd_scene format=3]
+
+[ext_resource type="FontFile" path="res://assets/font/determination.ttf" id="1_font"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hint"]
+content_margin_left = 4.0
+content_margin_top = 2.0
+content_margin_right = 4.0
+content_margin_bottom = 2.0
+bg_color = Color(0.1, 0.06, 0.12, 0.24)
+
+[node name="ControlHints" type="PanelContainer"]
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -12.0
+offset_top = -10.0
+offset_right = -12.0
+offset_bottom = -10.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_hint")
+
+[node name="Text" type="Label" parent="."]
+layout_mode = 2
+mouse_filter = 2
+theme_override_fonts/font = ExtResource("1_font")
+theme_override_font_sizes/font_size = 6
+theme_override_colors/font_color = Color(1, 1, 1, 0.46)
+theme_override_constants/line_spacing = 2
+text = "WASD Mover   ·   Esq. Tiro   ·   Dir. Parry
+Shift Dash  ·  E Uso  ·  F Mut.  ·  Esc Pausa"

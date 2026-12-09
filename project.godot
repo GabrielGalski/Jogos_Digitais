@@ -33,6 +33,7 @@ window/size/mode=3
 window/size/window_width_override=960
 window/size/window_height_override=540
 window/stretch/mode="canvas_items"
+window/size/mode.web=0
 
 [input]
 

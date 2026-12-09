@@ -76,6 +76,11 @@ func _run() -> void:
 		await dash_between(Vector2(left.end.x - 14, y), Vector2.RIGHT, row * 3 + 1)
 		await dash_between(Vector2(middle.end.x - 14, y), Vector2.RIGHT, row * 3 + 2)
 		await dash_between(Vector2(right.position.x + 14, y), Vector2.LEFT, row * 3 + 1)
+		var near_south_edge: float = right.end.y - 26.0
+		if middle.has_point(Vector2(middle.get_center().x, near_south_edge)):
+			await dash_between(Vector2(right.position.x + 68, near_south_edge), Vector2.LEFT, row * 3 + 1)
+		if row == 1:
+			await dash_between(Vector2(right.position.x + 68, near_south_edge), Vector2(-1, -1), row * 3 + 1)
 	# A genuine missed dash into an inter-row void still uses one-block recovery.
 	var first: Rect2 = platforms[0] as Rect2
 	player.position = layout.to_global(first.get_center()) - Vector2(0, 3)

@@ -104,14 +104,27 @@ static func contact_reflection(contact: Dictionary, incoming: Vector2) -> Vector
 
 
 static func terrain_ray(tree: SceneTree, space: PhysicsDirectSpaceState2D, origin: Vector2,
-		endpoint: Vector2, mask: int, exclusions: Array[RID] = [], visual_offset: Vector2 = Vector2.ZERO) -> Dictionary:
+		endpoint: Vector2, mask: int, exclusions: Array[RID] = [], visual_offset: Vector2 = Vector2.ZERO,
+		ground_offset: Vector2 = Vector2.ZERO) -> Dictionary:
 	var excluded: Array[RID] = exclusions
 	if (mask & 1) != 0 and tree.has_group(MOVEMENT_ONLY):
 		excluded = exclusions.duplicate()
 		for body: StaticBody2D in tree.get_nodes_in_group(MOVEMENT_ONLY):
 			excluded.append(body.get_rid())
-	var query: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(origin, endpoint, mask, excluded)
-	var nearest: Dictionary = space.intersect_ray(query)
+	# Manifestations fly at their drawn height. Only terrain on layer 1 uses the ground plane.
+	var projected: bool = (mask & 1) != 0 and not ground_offset.is_zero_approx()
+	var visual_mask: int = mask & ~1 if projected else mask
+	var nearest: Dictionary = {}
+	if visual_mask != 0:
+		nearest = space.intersect_ray(PhysicsRayQueryParameters2D.create(origin, endpoint, visual_mask, excluded))
+	if projected:
+		var terrain: Dictionary = space.intersect_ray(PhysicsRayQueryParameters2D.create(
+			origin + ground_offset, endpoint + ground_offset, 1, excluded))
+		if not terrain.is_empty():
+			var point: Vector2 = (terrain.position as Vector2) - ground_offset
+			if nearest.is_empty() or origin.distance_squared_to(point) < origin.distance_squared_to(nearest.position as Vector2):
+				terrain.position = point
+				nearest = terrain
 	if (mask & 1) == 0 or not tree.has_group(SCENERY_GROUP):
 		return nearest
 	var visual_query: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(
@@ -136,7 +149,7 @@ static func damage_center(enemy: Node2D) -> Vector2:
 
 static func sweep(tree: SceneTree, space: PhysicsDirectSpaceState2D, origin: Vector2,
 		endpoint: Vector2, mask: int, projectile_radius: float, exclusions: Array[RID] = [],
-		passed_enemies: Dictionary[int, bool] = {}) -> Dictionary:
+		passed_enemies: Dictionary[int, bool] = {}, ground_offset: Vector2 = Vector2.ZERO) -> Dictionary:
 	var grid: ContactGrid
 	var physical_exclusions: Array[RID] = exclusions
 	if (mask & 4) != 0:
@@ -150,7 +163,7 @@ static func sweep(tree: SceneTree, space: PhysicsDirectSpaceState2D, origin: Vec
 		for candidate: CollisionObject2D in grid.non_capsule_bodies:
 			if is_instance_valid(candidate) and (candidate.is_in_group(&"controlled_monsters") or passed_enemies.has(candidate.get_instance_id())):
 				physical_exclusions.append(candidate.get_rid())
-	var nearest: Dictionary = terrain_ray(tree, space, origin, endpoint, mask, physical_exclusions)
+	var nearest: Dictionary = terrain_ray(tree, space, origin, endpoint, mask, physical_exclusions, Vector2.ZERO, ground_offset)
 	var travel: float = origin.distance_to(endpoint)
 	var fraction: float = origin.distance_to(nearest.get("position", endpoint) as Vector2) / maxf(travel, 0.001) if not nearest.is_empty() else 1.0001
 	var barrier: Dictionary = sound_field_hit(tree, origin, endpoint, projectile_radius)
@@ -179,7 +192,7 @@ static func sweep(tree: SceneTree, space: PhysicsDirectSpaceState2D, origin: Vec
 		if hit.is_empty() or float(hit.get("fraction")) >= fraction:
 			continue
 		# A generous capsule must not protrude through a wall and take damage through it.
-		if (mask & 1) != 0 and not terrain_ray(tree, space, origin, enemy.to_global(center), 1, exclusions).is_empty():
+		if (mask & 1) != 0 and not terrain_ray(tree, space, origin, enemy.to_global(center), 1, exclusions, Vector2.ZERO, ground_offset).is_empty():
 			continue
 		fraction = float(hit.get("fraction"))
 		nearest = {

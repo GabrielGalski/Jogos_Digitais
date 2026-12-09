@@ -2,6 +2,7 @@ extends Node2D
 ## Beam/stream executor and procedural geometry; the runtime owns damage cadence.
 
 const CONTACTS: Script = preload("res://scripts/combat/projectile_enemy_contacts.gd")
+const NO_PASSED_ENEMIES: Dictionary[int, bool] = {}
 const STREAM_REAR_REACH: float = 16.0
 const STREAM_VISUAL_TAIL: float = 0.08
 static var _flame_texture: ImageTexture
@@ -159,13 +160,18 @@ func _exclusions() -> Array[RID]:
 	return exclusions
 
 
+func _ground_offset() -> Vector2:
+	var player: Player = shooter as Player
+	return -player.floor_visual_offset() if is_instance_valid(player) else Vector2.ZERO
+
+
 func _update_beam_contact() -> void:
 	_beam_reflected = false
 	_beam_reflected_from_enemy = false
 	_beam_out = direction
 	endpoint = direction * model.reach
 	var hit: Dictionary = CONTACTS.sweep(get_tree(), get_world_2d().direct_space_state,
-		global_position, global_position + direction * model.reach, 5, model.hit_radius, _exclusions())
+		global_position, global_position + direction * model.reach, 5, model.hit_radius, _exclusions(), NO_PASSED_ENEMIES, _ground_offset())
 	if hit.is_empty():
 		return
 	length = global_position.distance_to(hit.get("position") as Vector2)
@@ -193,7 +199,7 @@ func _update_beam_contact() -> void:
 	if is_instance_valid(beam_target):
 		passed[beam_target.get_instance_id()] = true
 	hit = CONTACTS.sweep(get_tree(), get_world_2d().direct_space_state,
-		start, end, 5, model.hit_radius, _exclusions(), passed)
+		start, end, 5, model.hit_radius, _exclusions(), passed, _ground_offset())
 	endpoint = (hit.get("position", end) as Vector2) - global_position
 	if not bool(hit.get("sound_block", false)):
 		body = hit.get("collider") as Node2D
@@ -237,7 +243,7 @@ func _update_flame() -> void:
 		var clear_reach: float = model.reach
 		if _ricochet and (not _enemy_bounce_claimed or _valid_enemy(_enemy_bounce_target)):
 			var contact: Dictionary = CONTACTS.sweep(get_tree(), get_world_2d().direct_space_state,
-				global_position, global_position + direction * travel, 5, 0.0, _exclusions())
+				global_position, global_position + direction * travel, 5, 0.0, _exclusions(), NO_PASSED_ENEMIES, _ground_offset())
 			var enemy: Node2D = contact.get("collider") as Node2D
 			if not bool(contact.get("sound_block", false)) and _valid_enemy(enemy):
 				var reflected: Vector2 = _channel_reflection(contact, enemy)
@@ -268,7 +274,7 @@ func _update_flame() -> void:
 
 func _trace_stream(start: Vector2, aim: Vector2, reach: float) -> Dictionary:
 	return CONTACTS.sweep(get_tree(), get_world_2d().direct_space_state,
-		start, start + aim * reach, 1, 0.0, _exclusions())
+		start, start + aim * reach, 1, 0.0, _exclusions(), NO_PASSED_ENEMIES, _ground_offset())
 
 
 func _update_reflected_flame(contact: Dictionary, reflected: Vector2, wall_distance: float, travel: float, speed: float) -> void:
@@ -341,7 +347,7 @@ func _stream_reaches(origin: Vector2, aim: Vector2, reach: float, rear_reach: fl
 		return false
 	if not CONTACTS.sound_field_hit(get_tree(), origin, point, 0.0).is_empty():
 		return false
-	return CONTACTS.terrain_ray(get_tree(), space, origin, point, 1, exclusions).is_empty()
+	return CONTACTS.terrain_ray(get_tree(), space, origin, point, 1, exclusions, Vector2.ZERO, _ground_offset()).is_empty()
 
 
 func _draw() -> void:

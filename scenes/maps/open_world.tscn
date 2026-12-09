@@ -17,4 +17,5 @@ river_edge_softness_px = 1.0
 process_mode = 3
 volume_db = -20.0
 bus = &"WorldMusic"
+playback_type = 1
 script = ExtResource("music")

@@ -17,6 +17,7 @@ const CARD_CATALOG: Script = preload("res://scripts/cards/card_effect_catalog.gd
 const CUTSCENE: Script = preload("res://scripts/bosses/boss_cutscene.gd")
 const ROOM_REWARD: Script = preload("res://scripts/bosses/boss_room_reward.gd")
 const MUSIC: Script = preload("res://scripts/audio/scene_music.gd")
+const DASH_LANDING_MARGIN: float = 8.0
 @export var fall_invulnerability_duration: float = 1.0
 @export var platform_dash_distance: float = 128.0
 @export_file("*.ldtk") var map_path: String = "res://monster_booster.ldtk"
@@ -43,6 +44,7 @@ var _cutscene: CUTSCENE
 var _reward: ROOM_REWARD
 var _reward_center: Vector2
 var _music: MUSIC
+var _dash_moved_this_frame: bool = false
 
 
 func _ready() -> void:
@@ -71,6 +73,7 @@ func _ready() -> void:
 	player.arena_bounds = arena_bounds
 	player.movement_bounds = arena_bounds.grow(-10.0)
 	player.intro_locked = true
+	player.dash_moved.connect(func(_from: Vector2, _to: Vector2) -> void: _dash_moved_this_frame = true)
 	add_child(player)
 	player.body.z_index = 0
 	var kit: Node2D = KIT.new() as Node2D
@@ -152,8 +155,12 @@ func _build_hud() -> void:
 
 
 func _physics_process(_delta: float) -> void:
+	var dash_moved: bool = _dash_moved_this_frame
+	_dash_moved_this_frame = false
 	if not entry_complete or player.dead or player.intro_locked or _leaving: return
 	var feet: Vector2 = player.to_global(Vector2(0,3))
+	if dash_moved and not player.is_dashing() and not bool(layout.call("supports_feet",feet)) and _land_dash_on_nearby_edge(feet):
+		feet = player.to_global(Vector2(0, 3))
 	if bool(layout.call("supports_feet",feet)):
 		var safe_feet: Vector2 = layout.call("recovery_feet",feet) as Vector2
 		last_safe_position = to_local(safe_feet-(feet-player.global_position))
@@ -165,6 +172,22 @@ func _physics_process(_delta: float) -> void:
 		battle_started = true
 		_music.play_track(MUSIC.HEAVY_BATTLE, 0.0, MUSIC.HEAVY_BATTLE_PEAK)
 		boss.call("begin")
+
+
+func _land_dash_on_nearby_edge(feet: Vector2) -> bool:
+	if player.get_slide_collision_count() > 0:
+		return false
+	# Diagonal dashes can finish a few pixels short of the adjoining island.
+	for distance: float in [2.0, 4.0, 6.0, DASH_LANDING_MARGIN]:
+		var step: Vector2 = player.dash_direction * distance
+		if not bool(layout.call("supports_feet", feet + step)):
+			continue
+		if player.test_move(player.global_transform, step):
+			return false
+		player.global_position += step
+		player.reset_physics_interpolation()
+		return true
+	return false
 
 
 func _recover_from_void() -> void:
